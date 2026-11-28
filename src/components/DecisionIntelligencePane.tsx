@@ -75,6 +75,7 @@ export interface AnswerSource {
   open_id?: string;
   // the card the news sits on (Forward Outlook trend or Market Dynamics card)
   card?: { kind: "trend" | "market_card"; id: string; name?: string | null } | null;
+  document?: { source_id: string; name: string; kind: string; kind_label: string; can_open: boolean } | null;
 }
 
 export interface AnswerDetails {
@@ -748,7 +749,25 @@ export default function DecisionIntelligencePane({
     return "Earlier";
   }
 
-  const handleSourceOpen = (source: any) => {
+  const handleSourceOpen = async (source: any) => {
+    if (source.module === "custom") {
+      const doc = source.document;
+      if (!doc || !doc.can_open || !doc.source_id) return;
+      const win = window.open("about:blank", "_blank");   // open now so the browser does not block it
+      try {
+        const res = await diFetch(`/custom-source/open/${doc.source_id}`, { method: "POST" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Could not open the document");
+        const href = data.url || (data.path ? `${API_URL}${data.path}` : "");
+        if (!href) throw new Error("Could not open the document");
+        if (win) { win.opener = null; win.location.href = href; } else { window.open(href, "_blank", "noopener"); }
+      } catch (e) {
+        if (win) win.close();
+        console.error("[DI open document]", e);   // show it the same way the page shows other errors
+      }
+      return;
+    }
+
     console.log("[DI open]", source.module, "|", source.title, "| signal_id:", source.signal_id, "| open_id:", source.open_id);
     const mod = source.module || "";
     const tab = MODULE_TO_TAB[mod] || MODULE_TO_TAB[mod.toLowerCase()];
@@ -1497,15 +1516,25 @@ const DecisionChart: React.FC<{
                           {msg.details.sources.map((src, sIdx) => {
                             const mod = src.module || "";
                             const tab = MODULE_TO_TAB[mod] || MODULE_TO_TAB[mod.toLowerCase()];
-                            const canOpen = Boolean(tab && onTabChange && src.signal_id);
+                            const canOpen =
+                              src.module === "custom"
+                                ? Boolean(src.document?.can_open)
+                                : Boolean(tab && onTabChange && src.signal_id);
                             const badge = (src.module_name || (tab ? tab.tabLabel : mod)).toUpperCase();
+                            const buttonTitle = !canOpen
+                              ? undefined
+                              : src.module === "custom"
+                              ? `Open ${src.document?.kind_label}`
+                              : tab
+                              ? `Open in ${tab.tabLabel}`
+                              : undefined;
                             return (
                               <button
-                                key={src.signal_id || src.n || sIdx}
+                                key={src.signal_id || src.document?.source_id || src.n || sIdx}
                                 type="button"
                                 onClick={() => handleSourceOpen(src)}
                                 disabled={!canOpen}
-                                title={canOpen && tab ? `Open in ${tab.tabLabel}` : undefined}
+                                title={buttonTitle}
                                 className={`w-full text-left flex items-center gap-2.5 px-2.5 py-2 text-[12px] leading-snug transition-colors ${
                                   canOpen ? "hover:bg-zinc-50 cursor-pointer group" : "cursor-default"
                                 }`}
@@ -1548,15 +1577,25 @@ const DecisionChart: React.FC<{
                                 {msg.details.other_sources.map((src, oIdx) => {
                                   const mod = src.module || "";
                                   const tab = MODULE_TO_TAB[mod] || MODULE_TO_TAB[mod.toLowerCase()];
-                                  const canOpen = Boolean(tab && onTabChange && src.signal_id);
+                                  const canOpen =
+                                    src.module === "custom"
+                                      ? Boolean(src.document?.can_open)
+                                      : Boolean(tab && onTabChange && src.signal_id);
                                   const badge = (src.module_name || (tab ? tab.tabLabel : mod)).toUpperCase();
+                                  const buttonTitle = !canOpen
+                                    ? undefined
+                                    : src.module === "custom"
+                                    ? `Open ${src.document?.kind_label}`
+                                    : tab
+                                    ? `Open in ${tab.tabLabel}`
+                                    : undefined;
                                   return (
                                     <button
-                                      key={src.signal_id || src.n || oIdx}
+                                      key={src.signal_id || src.document?.source_id || src.n || oIdx}
                                       type="button"
                                       onClick={() => handleSourceOpen(src)}
                                       disabled={!canOpen}
-                                      title={canOpen && tab ? `Open in ${tab.tabLabel}` : undefined}
+                                      title={buttonTitle}
                                       className={`w-full text-left flex items-center gap-2.5 px-2.5 py-1.5 text-[11.5px] leading-snug transition-colors ${
                                         canOpen ? "hover:bg-zinc-50 cursor-pointer group" : "cursor-default"
                                       }`}
