@@ -296,6 +296,30 @@ export default function SustainabilityIntelligencePane({
     }
   };
 
+  // ── Tabs: "All" + only the categories that have at least one signal ───────
+  // (kept in the usual order; a category with no signals is not shown)
+  const availableCategories = useMemo(() => {
+    const present = new Set<string>();
+    signals.forEach((s) => {
+      if (hiddenIds[s.id]) return;
+      const c = (s.category || "").trim();
+      if (c) present.add(c);
+    });
+    const ordered = TAGS.filter((t) => t !== "All" && present.has(t));
+    const extra = Array.from(present).filter((c) => !TAGS.includes(c)).sort();
+    return ["All", ...ordered, ...extra];
+  }, [signals, hiddenIds]);
+
+  // If a selected tab disappears (for example the last signal in it was hidden), drop it
+  useEffect(() => {
+    setSelectedCategories((prev) => {
+      if (prev.includes("All")) return prev;
+      const kept = prev.filter((c) => availableCategories.includes(c));
+      if (kept.length === 0) return ["All"];
+      return kept.length === prev.length ? prev : kept;
+    });
+  }, [availableCategories]);
+
   // ── Filter signals ─────────────────────────────────────────────────────────
   const filteredSignals = useMemo(() => {
     let cutoffDateStr: string | null = null;
@@ -622,7 +646,7 @@ export default function SustainabilityIntelligencePane({
         <div className="px-4 pt-2 pb-2 border-b border-zinc-100 bg-white flex-shrink-0 z-10 flex flex-col gap-1.5">
           <div className="overflow-x-auto max-w-full pb-0.5 scrollbar-none">
             <div className="inline-flex items-center p-0.5 bg-zinc-100 rounded-[8px] border border-zinc-200">
-              {TAGS.map((cat) => {
+              {availableCategories.map((cat) => {
                 const isSelected = selectedCategories.includes(cat);
                 return (
                   <button

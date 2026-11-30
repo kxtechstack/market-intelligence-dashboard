@@ -1395,7 +1395,7 @@ export default function App() {
             userId={userId || ""}
           />
         )}
-        {activeTab === "sustainability_intelligence" && (
+        <div className={activeTab === "sustainability_intelligence" ? "flex-1 flex flex-col overflow-hidden" : "hidden"}>
           <SustainabilityIntelligencePane 
             onReturn={handleReturn}
             clientId={clientId || ""}
@@ -1407,7 +1407,7 @@ export default function App() {
               setActiveTab("decision_intelligence");
             }}
           />
-        )}
+        </div>
         
         <div className={activeTab === "landing_page" ? "flex-1 flex flex-col overflow-hidden" : "hidden"}>
           <LandingPane 
