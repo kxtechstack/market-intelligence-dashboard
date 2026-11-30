@@ -1,28 +1,21 @@
-import React, { useState, useMemo, useRef, useEffect } from "react";
-import { 
-  Search, 
-  Bookmark, 
-  ExternalLink, 
-  ChevronDown, 
-  Check, 
-  X, 
-  Plus, 
+import React, { useState, useMemo, useEffect, useRef } from "react";
+import {
+  Search,
+  Bookmark,
+  Check,
+  X,
+  Plus,
   Minus,
-  Pencil, 
-  Trash2, 
-  ArrowUpDown, 
-  Calendar, 
-  Shield, 
-  FileText,
-  Sparkles,
-  AlertTriangle,
-  Leaf,
   Filter,
   Info,
-  CornerDownRight,
-  ArrowUpRight
+  CornerDownRight
 } from "lucide-react";
+import { API_URL } from "../constants";
+import { supabase } from "../lib/supabase";
 import NoteModal from "./NoteModal";
+
+// The Sustainability module id in Supabase (admin.modules)
+const SUSTAINABILITY_MODULE_ID = "ab5dc719-9d19-4e17-af80-5f7179d4e827";
 
 interface SustainabilityIntelligencePaneProps {
   onReturn?: () => void;
@@ -39,12 +32,18 @@ export interface SustainabilitySignal {
   summary: string;
   impact_level: "Critical" | "High" | "Medium" | "Low";
   source_published_date: string;
-  source: string;
   source_article_url?: string;
   source_type?: string;
   country?: string;
   business_impact: string[];
-  similar_movements?: { id: string; title: string }[];
+  industry?: string;
+  article_id?: string;
+}
+
+interface SimilarItem {
+  title: string;
+  url?: string;
+  signal_id?: string | null;
 }
 
 const TAGS = [
@@ -62,248 +61,186 @@ const TAGS = [
   "ESG Governance"
 ];
 
-const INITIAL_SIGNALS: SustainabilitySignal[] = [
-  {
-    id: "sust-101",
-    signal_title: "SEC Finalizes Mandatory Scope 1 & Scope 2 Greenhouse Gas Emission Disclosure Mandates",
-    category: "Climate & Emissions",
-    summary: "The Securities and Exchange Commission has enacted finalized rules mandating standardized disclosures for direct Scope 1 and Scope 2 emissions for large accelerated filers, requiring third-party verification and auditable climate risk reporting.",
-    impact_level: "Critical",
-    source_published_date: "2026-11-12",
-    source: "Federal Register / SEC Notice",
-    source_article_url: "https://sec.gov",
-    source_type: "Regulatory Mandate",
-    country: "United States",
-    business_impact: [
-      "Accelerated requirement for third-party greenhouse gas telemetry verification across core operational facilities.",
-      "Potential compliance risk exposure for non-standardized Scope 1 emissions accounting.",
-      "Increased reporting overhead for cross-border enterprise filers."
-    ],
-    similar_movements: [
-      { id: "sust-102", title: "California SB 253 Climate Corporate Data Accountability Act Enforcement" },
-      { id: "sust-103", title: "Corporate Sustainability Reporting Directive (CSRD) Scope 2 Verification Rules" }
-    ]
-  },
-  {
-    id: "sust-102",
-    signal_title: "EU Taxonomy Expansion Enforces 30% Capex Allocation Toward Clean Energy Grid Storage",
-    category: "Energy Transition",
-    summary: "New European Union climate taxonomy guidelines require industrial conglomerates to allocate a minimum of 30% capital expenditure toward renewable power purchase agreements (PPAs) and grid-connected battery storage infrastructure by 2028.",
-    impact_level: "High",
-    source_published_date: "2026-11-12",
-    source: "European Commission Energy Directive",
-    source_article_url: "https://europa.eu",
-    source_type: "EU Framework Directive",
-    country: "European Union",
-    business_impact: [
-      "Necessitates structural shifts in corporate power procurement contracts toward long-term PPAs.",
-      "Capital expenditure re-alignment to meet EU green finance taxonomy thresholds.",
-      "Enhanced eligibility for sustainability-linked corporate debt issuance."
-    ],
-    similar_movements: [
-      { id: "sust-104", title: "UK Electricity Market Reform Directive for Commercial Battery Storage" }
-    ]
-  },
-  {
-    id: "sust-103",
-    signal_title: "Global Water Stewardship Standard Adopted Across High-Stress Industrial Manufacturing Basins",
-    category: "Water Management",
-    summary: "International water governance boards have issued unified stewardship criteria targeting zero liquid discharge (ZLD) in manufacturing facilities operating in water-stressed geographic basins.",
-    impact_level: "Medium",
-    source_published_date: "2026-11-12",
-    source: "Alliance for Water Stewardship",
-    source_article_url: "https://a4ws.org",
-    source_type: "International Standard",
-    country: "Global",
-    business_impact: [
-      "Mandates localized water footprint audits for supply chain manufacturing partners.",
-      "Operational adjustments for facilities in designated high-stress hydrological zones."
-    ],
-    similar_movements: [
-      { id: "sust-105", title: "EPA Industrial Wastewater Recycling Performance Benchmarks" }
-    ]
-  },
-  {
-    id: "sust-104",
-    signal_title: "Extended Producer Responsibility (EPR) Directive Imposes Mandatory 80% Recycled Packaging Content",
-    category: "Waste Management",
-    summary: "New extended producer responsibility legislation shifts end-of-life disposal liability onto consumer packaged goods brands, requiring 80% post-consumer recycled content in secondary packaging by 2027.",
-    impact_level: "High",
-    source_published_date: "2026-11-11",
-    source: "Environmental Protection Agency Notice",
-    source_article_url: "https://epa.gov",
-    source_type: "Statutory Directive",
-    country: "United States",
-    business_impact: [
-      "Direct cost impact on product packaging bill of materials (BOM).",
-      "Requires rapid qualification of bio-based and post-consumer recycled resin suppliers."
-    ],
-    similar_movements: [
-      { id: "sust-106", title: "EU Single-Use Plastics & Packaging Waste Regulation (PPWR)" }
-    ]
-  },
-  {
-    id: "sust-105",
-    signal_title: "Taskforce on Nature-related Financial Disclosures (TNFD) Releases Corporate Reporting Benchmarks",
-    category: "Biodiversity & Nature",
-    summary: "TNFD framework guidelines establish standardized metrics for corporate impact on critical ecosystems, deforestation-free supply chains, and biodiversity preservation.",
-    impact_level: "Medium",
-    source_published_date: "2026-11-11",
-    source: "TNFD Secretariat Framework",
-    source_article_url: "https://tnfd.global",
-    source_type: "Disclosure Standard",
-    country: "Global",
-    business_impact: [
-      "Requires satellite and geospatial auditing of primary commodity sourcing locations.",
-      "Increased investor scrutiny on raw material deforestation footprint."
-    ],
-    similar_movements: [
-      { id: "sust-107", title: "EU Deforestation Regulation (EUDR) Traceability Mandates" }
-    ]
-  },
-  {
-    id: "sust-106",
-    signal_title: "Scope 3 Supply Chain Decarbonization Mandate Enacted for Global Retail & Manufacturing Sectors",
-    category: "Sustainable Supply Chains",
-    summary: "International retail coalitions have adopted binding Scope 3 reduction milestones, requiring tier-1 and tier-2 suppliers to publish verified carbon reduction targets or face vendor delisting.",
-    impact_level: "Critical",
-    source_published_date: "2026-11-11",
-    source: "Global Retail Sustainability Alliance",
-    source_article_url: "https://grsa.org",
-    source_type: "Industry Compact",
-    country: "Global",
-    business_impact: [
-      "Mandatory vendor code of conduct updates with binding carbon intensity limits.",
-      "Vendor audit risk for non-compliant contract manufacturing partners."
-    ],
-    similar_movements: [
-      { id: "sust-108", title: "SBTi Corporate Net-Zero Supply Chain Standard" }
-    ]
-  },
-  {
-    id: "sust-107",
-    signal_title: "Equitable Workforce Telemetry Standard Enforces Health, Safety & Fair Labor Governance",
-    category: "Workforce Sustainability",
-    summary: "Prudential labor governance guidelines enforce auditable worker health, safety, and living wage compliance telemetry across international manufacturing hubs.",
-    impact_level: "Medium",
-    source_published_date: "2026-11-10",
-    source: "International Labour Organization",
-    source_article_url: "https://ilo.org",
-    source_type: "Governance Standard",
-    country: "Global",
-    business_impact: [
-      "Enhanced social compliance reporting across global manufacturing sites.",
-      "Improved workforce retention and risk mitigation for international labor audits."
-    ],
-    similar_movements: [
-      { id: "sust-109", title: "German Supply Chain Due Diligence Act (LkSG) Social Compliance" }
-    ]
-  },
-  {
-    id: "sust-108",
-    signal_title: "Just Transition Community Investment Charter Mandates Local Infrastructure Reinvestment",
-    category: "Social Impact",
-    summary: "State and regional energy transition boards mandate that 15% of project capital for green infrastructure be deployed into affected local community development and workforce retraining programs.",
-    impact_level: "Medium",
-    source_published_date: "2026-11-10",
-    source: "Department of Energy Policy Notice",
-    source_article_url: "https://energy.gov",
-    source_type: "Policy Directive",
-    country: "United States",
-    business_impact: [
-      "Incorporation of community benefit agreements (CBAs) into capital project planning.",
-      "Strengthened stakeholder alignment for clean technology site permitting."
-    ]
-  },
-  {
-    id: "sust-109",
-    signal_title: "Patent Office Enacts Fast-Track Review Program for Carbon Capture & Cleantech Innovations",
-    category: "Sustainable Innovation",
-    summary: "Patent authorities have introduced prioritized examination protocols for novel carbon capture, hydrogen electrolysis, and circular material technological patents to accelerate commercial adoption.",
-    impact_level: "High",
-    source_published_date: "2026-11-09",
-    source: "USPTO Climate Innovation Guidance",
-    source_article_url: "https://uspto.gov",
-    source_type: "Administrative Rule",
-    country: "United States",
-    business_impact: [
-      "Accelerated intellectual property protection timeline for R&D sustainability innovations.",
-      "Shortened time-to-market for proprietary clean technology solutions."
-    ]
-  },
-  {
-    id: "sust-110",
-    signal_title: "Green Bond Framework Standard Drives $1.2 Trillion Capital Flow to Sustainable Capital Projects",
-    category: "Green Investments",
-    summary: "Institutional debt markets report record capital allocation into ESG-aligned green bonds, with strict coupon penalty mechanisms tied to verified sustainability KPI achievement.",
-    impact_level: "High",
-    source_published_date: "2026-11-09",
-    source: "Climate Bonds Initiative",
-    source_article_url: "https://climatebonds.net",
-    source_type: "Capital Markets Standard",
-    country: "Global",
-    business_impact: [
-      "Lower cost of capital for enterprise sustainability projects backed by certified green bonds.",
-      "Strict covenant penalty risks if ESG targets are missed."
-    ]
-  },
-  {
-    id: "sust-111",
-    signal_title: "Global Corporate Governance Code Integrates Board-Level Climate Competency Requirements",
-    category: "ESG Governance",
-    summary: "Major stock exchanges have updated listing requirements, mandating documented climate risk expertise at the board director level and explicit tying of executive compensation to ESG targets.",
-    impact_level: "Critical",
-    source_published_date: "2026-11-08",
-    source: "International Governance Network",
-    source_article_url: "https://icgn.org",
-    source_type: "Listing Standard",
-    country: "Global",
-    business_impact: [
-      "Requires board committee restructuring to establish dedicated sustainability oversight.",
-      "Executive bonus compensation restructuring to include auditable carbon targets."
-    ]
+// "2026-11-12T08:51:58Z" -> "2026-11-12" (we only care about the day)
+const toDay = (s?: string | null) => (s ? String(s).slice(0, 10) : "");
+
+const formatDateHuman = (dateStr?: string | null): string => {
+  const day = toDay(dateStr);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "N/A";
+  const d = new Date(`${day}T00:00:00Z`);
+  if (isNaN(d.getTime())) return "N/A";
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+};
+
+const formatDateToHeader = (dateStr?: string | null): string => {
+  const day = toDay(dateStr);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "RECENT SIGNALS";
+  const d = new Date(`${day}T00:00:00Z`);
+  if (isNaN(d.getTime())) return "RECENT SIGNALS";
+  const todayUtc = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+  const diffDays = Math.round((todayUtc.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
+  const formatted = d
+    .toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
+    .toUpperCase();
+  if (diffDays === 0) return `TODAY • ${formatted}`;
+  if (diffDays === 1) return `YESTERDAY • ${formatted}`;
+  return formatted;
+};
+
+const parseBusinessImpact = (value: unknown): string[] => {
+  if (Array.isArray(value)) return value.map((v) => String(v));
+  if (typeof value === "string" && value.trim()) {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed.map((v) => String(v)) : [];
+    } catch {
+      return [value];
+    }
   }
-];
+  return [];
+};
 
 export default function SustainabilityIntelligencePane({
   clientId,
   userId,
-  onReturn,
   onSwitchToDecisionIntelligence
 }: SustainabilityIntelligencePaneProps) {
+  const [signals, setSignals] = useState<SustainabilitySignal[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategories, setSelectedCategories] = useState<string[]>(["All"]);
   const [impactFilter, setImpactFilter] = useState<"All" | "Critical" | "High" | "Medium" | "Low">("All");
   const [selectedSignal, setSelectedSignal] = useState<SustainabilitySignal | null>(null);
-  
+
   // Filter panel state
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
   const [selectedTimeframe, setSelectedTimeframe] = useState<string>("All time");
 
-  // Bookmarks & Notes state
+  // Bookmarks, notes and hidden signals (saved in this browser, per client + user)
   const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set());
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [hiddenIds, setHiddenIds] = useState<Record<string, boolean>>({});
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Load saved notes & bookmarks from localStorage
+  // Similar movements for the open signal
+  const [similar, setSimilar] = useState<SimilarItem[]>([]);
+  const [isFetchingSimilar, setIsFetchingSimilar] = useState(false);
+
+  const detailsViewportRef = useRef<HTMLDivElement>(null);
+
+  const storageKey = (name: string) => `sustainability_${name}_${clientId || "none"}_${userId || "none"}`;
+
+  // ── Load the real signals from Supabase ────────────────────────────────────
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadData() {
+      if (!clientId) {
+        setSignals([]);
+        setIsLoading(false);
+        return;
+      }
+      setIsLoading(true);
+      setErrorMsg(null);
+      try {
+        const { data, error } = await supabase
+          .from("sustainability_signals")
+          .select("*")
+          .eq("client_id", clientId)
+          .eq("module_id", SUSTAINABILITY_MODULE_ID)
+          .order("source_published_date", { ascending: false });
+
+        if (error) throw error;
+        if (cancelled) return;
+
+        const parsed = (data || []).map((d: any) => ({
+          ...d,
+          business_impact: parseBusinessImpact(d.business_impact)
+        })) as SustainabilitySignal[];
+        setSignals(parsed);
+      } catch (err) {
+        console.error("Failed to load sustainability signals:", err);
+        if (!cancelled) setErrorMsg("Unable to load sustainability signals");
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }
+
+    loadData();
+    return () => {
+      cancelled = true;
+    };
+  }, [clientId]);
+
+  // ── Load saved notes, bookmarks and hidden signals from this browser ───────
   useEffect(() => {
     try {
-      const savedNotesStr = localStorage.getItem("sustainability_notes");
-      if (savedNotesStr) setNotes(JSON.parse(savedNotesStr));
-      
-      const savedBookmarksStr = localStorage.getItem("sustainability_bookmarks");
-      if (savedBookmarksStr) setBookmarkedIds(new Set(JSON.parse(savedBookmarksStr)));
+      const savedNotes = localStorage.getItem(storageKey("notes"));
+      setNotes(savedNotes ? JSON.parse(savedNotes) : {});
+
+      const savedBookmarks = localStorage.getItem(storageKey("bookmarks"));
+      setBookmarkedIds(new Set(savedBookmarks ? JSON.parse(savedBookmarks) : []));
+
+      const savedHidden = localStorage.getItem(storageKey("hidden"));
+      setHiddenIds(savedHidden ? JSON.parse(savedHidden) : {});
     } catch (e) {
       console.warn("Error reading sustainability state from localStorage", e);
     }
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clientId, userId]);
+
+  // ── Similar movements (same Qdrant search Policy uses) ─────────────────────
+  useEffect(() => {
+    const signalId = selectedSignal?.id;
+    if (!signalId) {
+      setSimilar([]);
+      return;
+    }
+    let cancelled = false;
+
+    const localFallback = (): SimilarItem[] =>
+      signals
+        .filter((s) => s.id !== signalId && selectedSignal && s.category === selectedSignal.category)
+        .slice(0, 3)
+        .map((s) => ({ title: s.signal_title, url: s.source_article_url, signal_id: s.id }));
+
+    async function fetchSimilar() {
+      setIsFetchingSimilar(true);
+      try {
+        const res = await fetch(
+          `${API_URL}/similar/${encodeURIComponent(signalId as string)}?moduleId=${SUSTAINABILITY_MODULE_ID}`
+        );
+        if (!res.ok) throw new Error(`similar failed (${res.status})`);
+        const data = await res.json();
+        if (cancelled) return;
+        setSimilar(data && Array.isArray(data.similar) && data.similar.length > 0 ? data.similar : localFallback());
+      } catch (err) {
+        console.warn("Similar movements: using local matches instead", err);
+        if (!cancelled) setSimilar(localFallback());
+      } finally {
+        if (!cancelled) setIsFetchingSimilar(false);
+      }
+    }
+
+    fetchSimilar();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSignal?.id]);
+
+  // Scroll the detail pane back to the top when another signal opens
+  useEffect(() => {
+    if (detailsViewportRef.current) detailsViewportRef.current.scrollTop = 0;
+  }, [selectedSignal?.id]);
 
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
-      setToastMessage(prev => (prev === msg ? null : prev));
+      setToastMessage((prev) => (prev === msg ? null : prev));
     }, 2500);
   };
 
@@ -312,18 +249,18 @@ export default function SustainabilityIntelligencePane({
     const updatedNotes = { ...notes, [selectedSignal.id]: htmlContent };
     setNotes(updatedNotes);
     try {
-      localStorage.setItem("sustainability_notes", JSON.stringify(updatedNotes));
+      localStorage.setItem(storageKey("notes"), JSON.stringify(updatedNotes));
     } catch (e) {
       console.warn("Error saving notes", e);
     }
-    
-    // Toggle bookmark on save if not already set
+
+    // Saving a note also bookmarks the signal
     if (!bookmarkedIds.has(selectedSignal.id)) {
       const nextSet = new Set(bookmarkedIds);
       nextSet.add(selectedSignal.id);
       setBookmarkedIds(nextSet);
       try {
-        localStorage.setItem("sustainability_bookmarks", JSON.stringify(Array.from(nextSet)));
+        localStorage.setItem(storageKey("bookmarks"), JSON.stringify(Array.from(nextSet)));
       } catch (e) {
         console.warn("Error saving bookmarks", e);
       }
@@ -331,14 +268,26 @@ export default function SustainabilityIntelligencePane({
     triggerToast(`Note saved for ${selectedSignal.signal_title}`);
   };
 
+  const handleHideSignal = (signal: SustainabilitySignal) => {
+    const next = { ...hiddenIds, [signal.id]: true };
+    setHiddenIds(next);
+    try {
+      localStorage.setItem(storageKey("hidden"), JSON.stringify(next));
+    } catch (e) {
+      console.warn("Error saving hidden signals", e);
+    }
+    triggerToast(`Hidden: ${signal.signal_title}`);
+    setSelectedSignal(null);
+  };
+
   const handleCategoryToggle = (cat: string) => {
     if (cat === "All") {
       setSelectedCategories(["All"]);
     } else {
-      setSelectedCategories(prev => {
-        const withoutAll = prev.filter(c => c !== "All");
+      setSelectedCategories((prev) => {
+        const withoutAll = prev.filter((c) => c !== "All");
         if (withoutAll.includes(cat)) {
-          const next = withoutAll.filter(c => c !== cat);
+          const next = withoutAll.filter((c) => c !== cat);
           return next.length === 0 ? ["All"] : next;
         } else {
           return [...withoutAll, cat];
@@ -347,7 +296,7 @@ export default function SustainabilityIntelligencePane({
     }
   };
 
-  // Filter signals
+  // ── Filter signals ─────────────────────────────────────────────────────────
   const filteredSignals = useMemo(() => {
     let cutoffDateStr: string | null = null;
     if (selectedTimeframe !== "All time") {
@@ -362,49 +311,35 @@ export default function SustainabilityIntelligencePane({
       }
     }
 
-    return INITIAL_SIGNALS.filter(sig => {
+    const q = searchQuery.trim().toLowerCase();
+
+    return signals.filter((sig) => {
       if (hiddenIds[sig.id]) return false;
 
-      // Tag filter
-      const matchCategory = 
-        selectedCategories.includes("All") || 
-        selectedCategories.some(c => c.toLowerCase() === sig.category.toLowerCase());
+      const matchCategory =
+        selectedCategories.includes("All") ||
+        selectedCategories.some((c) => c.toLowerCase() === (sig.category || "").toLowerCase());
 
-      // Search filter
-      const q = searchQuery.trim().toLowerCase();
-      const matchSearch = 
-        !q || 
-        sig.signal_title.toLowerCase().includes(q) ||
-        sig.summary.toLowerCase().includes(q) ||
-        sig.category.toLowerCase().includes(q);
+      const matchSearch =
+        !q ||
+        (sig.signal_title || "").toLowerCase().includes(q) ||
+        (sig.summary || "").toLowerCase().includes(q) ||
+        (sig.category || "").toLowerCase().includes(q);
 
-      // Impact filter
-      const matchImpact = impactFilter === "All" || sig.impact_level === impactFilter;
+      const matchImpact =
+        impactFilter === "All" || (sig.impact_level || "").toLowerCase() === impactFilter.toLowerCase();
 
-      // Timeframe filter
-      const matchDate = !cutoffDateStr || sig.source_published_date >= cutoffDateStr;
+      const matchDate = !cutoffDateStr || toDay(sig.source_published_date) >= cutoffDateStr;
 
       return matchCategory && matchSearch && matchImpact && matchDate;
     });
-  }, [searchQuery, selectedCategories, impactFilter, selectedTimeframe, hiddenIds]);
-
-  const formatDateToHeader = (dateStr?: string) => {
-    if (!dateStr) return "RECENT SIGNALS";
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return "RECENT SIGNALS";
-    const today = new Date();
-    const diffDays = Math.floor((today.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
-    const formatted = d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase();
-    if (diffDays === 0) return `TODAY • ${formatted}`;
-    if (diffDays === 1) return `YESTERDAY • ${formatted}`;
-    return formatted;
-  };
+  }, [signals, searchQuery, selectedCategories, impactFilter, selectedTimeframe, hiddenIds]);
 
   const { groupedSignals, orderedGroupDates } = useMemo(() => {
     const groups: Record<string, SustainabilitySignal[]> = {};
     const dates: string[] = [];
 
-    filteredSignals.forEach(sig => {
+    filteredSignals.forEach((sig) => {
       const dateKey = formatDateToHeader(sig.source_published_date);
       if (!groups[dateKey]) {
         groups[dateKey] = [];
@@ -419,7 +354,7 @@ export default function SustainabilityIntelligencePane({
   const [expandedDates, setExpandedDates] = useState<Record<string, boolean>>({});
 
   const toggleDateGroup = (dateGroup: string, gIdx: number) => {
-    setExpandedDates(prev => {
+    setExpandedDates((prev) => {
       const current = prev[dateGroup] !== undefined ? prev[dateGroup] : gIdx === 0;
       return { ...prev, [dateGroup]: !current };
     });
@@ -484,15 +419,22 @@ export default function SustainabilityIntelligencePane({
     }
   };
 
-  const hasActiveFilters = 
-    searchQuery.trim() !== "" || 
-    impactFilter !== "All" || 
-    selectedTimeframe !== "All time" || 
+  const hasActiveFilters =
+    searchQuery.trim() !== "" ||
+    impactFilter !== "All" ||
+    selectedTimeframe !== "All time" ||
     (selectedCategories.length > 0 && !(selectedCategories.length === 1 && selectedCategories[0] === "All"));
+
+  const clearFilters = () => {
+    setSearchQuery("");
+    setImpactFilter("All");
+    setSelectedTimeframe("All time");
+    setSelectedCategories(["All"]);
+  };
 
   return (
     <div id="sustainability-intelligence-dashboard" className="flex-1 h-full flex bg-white overflow-hidden relative justify-center">
-      
+
       {/* Toast notification */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-[200] bg-zinc-900 text-white px-4 py-2.5 rounded-[6px] text-xs font-sans shadow-xl border border-zinc-800 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200">
@@ -501,14 +443,14 @@ export default function SustainabilityIntelligencePane({
         </div>
       )}
 
-      {/* Main Roadmap & Intelligence Column (matching Policy & Risk Monitor) */}
+      {/* Main column (same layout as Policy & Risk Monitor) */}
       <div id="sustainability-roadmap-column" className="w-full max-w-[1178px] mx-auto h-full flex flex-col bg-white flex-shrink-0 animate-fade-in border-x border-zinc-200">
-        
+
         {/* Header section */}
         <div id="sustainability-header" className="h-[53px] px-4 border-b border-zinc-100 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-4">
-            <h2 
-              id="sustainability-heading-title" 
+            <h2
+              id="sustainability-heading-title"
               style={{ fontFamily: "'Source Serif 4', Georgia, Cambria, 'Times New Roman', Times, serif" }}
               className="text-[19px] font-semibold tracking-tight text-zinc-900 select-none font-serif-source"
             >
@@ -516,12 +458,12 @@ export default function SustainabilityIntelligencePane({
             </h2>
           </div>
           <div className="flex flex-col items-end">
-            <button 
+            <button
               type="button"
               onClick={() => setIsFilterPanelOpen(!isFilterPanelOpen)}
               className={`p-1.5 rounded-[6px] border transition-colors cursor-pointer flex items-center justify-center relative ${
-                isFilterPanelOpen 
-                  ? "bg-zinc-900 text-white border-zinc-900" 
+                isFilterPanelOpen
+                  ? "bg-zinc-900 text-white border-zinc-900"
                   : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
               }`}
               title="Toggle filters"
@@ -534,12 +476,7 @@ export default function SustainabilityIntelligencePane({
             {hasActiveFilters && !isFilterPanelOpen && (
               <button
                 type="button"
-                onClick={() => {
-                  setSearchQuery("");
-                  setImpactFilter("All");
-                  setSelectedTimeframe("All time");
-                  setSelectedCategories(["All"]);
-                }}
+                onClick={clearFilters}
                 className="text-[9.5px] text-zinc-500 hover:text-zinc-900 underline mt-0.5 cursor-pointer whitespace-nowrap"
               >
                 Clear filters
@@ -556,12 +493,7 @@ export default function SustainabilityIntelligencePane({
                 <span className="text-[10px] text-zinc-500 font-medium">Active filters applied</span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setImpactFilter("All");
-                    setSelectedTimeframe("All time");
-                    setSelectedCategories(["All"]);
-                  }}
+                  onClick={clearFilters}
                   className="text-[10px] text-zinc-600 hover:text-zinc-900 font-medium underline cursor-pointer"
                 >
                   Clear filters
@@ -579,7 +511,7 @@ export default function SustainabilityIntelligencePane({
                 className="w-full text-xs bg-transparent text-zinc-800 outline-none placeholder:text-zinc-400"
               />
               {searchQuery && (
-                <button 
+                <button
                   onClick={() => setSearchQuery("")}
                   className="text-zinc-400 hover:text-zinc-600 text-xs cursor-pointer"
                 >
@@ -634,7 +566,7 @@ export default function SustainabilityIntelligencePane({
                 <div className="flex items-center gap-1.5 bg-white px-2 py-1 rounded-[6px] border border-zinc-200">
                   <button
                     type="button"
-                    onClick={() => setImpactFilter(prev => prev === "Critical" ? "All" : "Critical")}
+                    onClick={() => setImpactFilter((prev) => (prev === "Critical" ? "All" : "Critical"))}
                     className={`text-[9.5px] font-semibold tracking-tight cursor-pointer transition-colors ${
                       impactFilter === "Critical" ? "text-rose-600 font-bold" : "text-zinc-400 hover:text-zinc-600"
                     }`}
@@ -672,7 +604,7 @@ export default function SustainabilityIntelligencePane({
 
                   <button
                     type="button"
-                    onClick={() => setImpactFilter(prev => prev === "Low" ? "All" : "Low")}
+                    onClick={() => setImpactFilter((prev) => (prev === "Low" ? "All" : "Low"))}
                     className={`text-[9.5px] font-semibold tracking-tight cursor-pointer transition-colors ${
                       impactFilter === "Low" ? "text-emerald-600 font-bold" : "text-zinc-400 hover:text-zinc-600"
                     }`}
@@ -712,8 +644,8 @@ export default function SustainabilityIntelligencePane({
         </div>
 
         {/* Signals list workspace */}
-        <div 
-          id="sustainability-signals-area" 
+        <div
+          id="sustainability-signals-area"
           className={`relative flex-1 overflow-y-auto px-0 py-3 flex flex-col gap-4 transition-all duration-300 ${selectedSignal ? "blur-sm" : ""}`}
         >
           {selectedSignal && (
@@ -723,7 +655,19 @@ export default function SustainabilityIntelligencePane({
             />
           )}
 
-          {filteredSignals.length === 0 ? (
+          {isLoading ? (
+            <div className="flex-1 flex items-center justify-center text-sm text-zinc-400">
+              <div className="w-5 h-5 border-2 border-[#2d39d2] border-t-transparent rounded-full animate-spin"></div>
+            </div>
+          ) : errorMsg ? (
+            <div className="flex-1 flex items-center justify-center text-sm text-rose-500 font-medium tracking-tight">
+              {errorMsg}
+            </div>
+          ) : signals.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center text-sm text-zinc-500 font-medium tracking-tight">
+              No data available
+            </div>
+          ) : filteredSignals.length === 0 ? (
             <div className="p-8 text-center text-zinc-400 text-xs font-sans">
               No matching sustainability signals for your filter parameters.
             </div>
@@ -736,7 +680,7 @@ export default function SustainabilityIntelligencePane({
                 return (
                   <div key={dateGroup} className="flex flex-col w-full font-sans">
                     {/* Date Header for Signals */}
-                    <div 
+                    <div
                       onClick={() => toggleDateGroup(dateGroup, gIdx)}
                       className="flex items-center justify-between py-1.5 px-4 cursor-pointer hover:bg-zinc-100/70 transition-colors select-none group/date w-full"
                     >
@@ -823,10 +767,10 @@ export default function SustainabilityIntelligencePane({
         </div>
       </div>
 
-      {/* RIGHT COLUMN: Expanded Pane for Selected Signal (matching Policy & Risk Monitor) */}
+      {/* RIGHT COLUMN: details of the selected signal */}
       {selectedSignal && (
-        <div 
-          id="sustainability-content-pane" 
+        <div
+          id="sustainability-content-pane"
           className="absolute top-0 right-0 w-[40%] h-full flex flex-col bg-white overflow-hidden shadow-2xl z-[100] animate-in slide-in-from-right duration-300 font-sans"
         >
           {/* Top header with Close button */}
@@ -841,15 +785,16 @@ export default function SustainabilityIntelligencePane({
           </div>
 
           {/* Details Viewport */}
-          <div 
-            id="sustainability-details-viewport" 
+          <div
+            id="sustainability-details-viewport"
+            ref={detailsViewportRef}
             className="flex-1 overflow-y-auto p-6 md:p-8 flex flex-col gap-5 animate-fade-in bg-[#fafafa]/30 select-text relative font-sans"
           >
             <div className="flex flex-col gap-2">
               <h1 className="text-xl sm:text-[22px] font-semibold leading-tight tracking-tight text-[#111827] font-sans">
                 {selectedSignal.signal_title}
               </h1>
-              
+
               {/* Category Pill and Action Icons */}
               <div className="flex items-center justify-between gap-4 mt-1 select-text">
                 <span className={`rounded-[3px] py-0.5 px-2 text-[9px] font-semibold tracking-tight inline-block font-sans ${getTagStyles(getCategoryTagColor(selectedSignal.category))}`}>
@@ -875,11 +820,7 @@ export default function SustainabilityIntelligencePane({
 
                   <div className="relative group/btn flex items-center justify-center">
                     <button
-                      onClick={() => {
-                        setHiddenIds(prev => ({ ...prev, [selectedSignal.id]: true }));
-                        triggerToast(`Hidden: ${selectedSignal.signal_title}`);
-                        setSelectedSignal(null);
-                      }}
+                      onClick={() => handleHideSignal(selectedSignal)}
                       className="w-[22px] h-[22px] bg-[#fafafa] border border-zinc-200 text-zinc-400 hover:text-red-500 hover:bg-red-50/50 rounded-[4px] flex items-center justify-center transition-colors cursor-pointer"
                     >
                       <X className="w-3 h-3" />
@@ -897,14 +838,14 @@ export default function SustainabilityIntelligencePane({
               <div className="flex flex-col gap-1 text-[12.5px] text-zinc-600 font-sans">
                 <div className="flex items-center gap-1.5">
                   <span className="font-semibold text-zinc-800 font-sans">Reported on:</span>{" "}
-                  <span className="text-zinc-600 font-sans">{selectedSignal.source_published_date}</span>
+                  <span className="text-zinc-600 font-sans">{formatDateHuman(selectedSignal.source_published_date)}</span>
                   <div
                     className="relative group/info inline-flex items-center cursor-help ml-0.5"
-                    title={`Source Type: ${selectedSignal.source_type || "Sustainability Framework"}`}
+                    title={`Source Type: ${selectedSignal.source_type || "News Report"}`}
                   >
                     <Info className="w-3.5 h-3.5 text-zinc-400 hover:text-zinc-600 transition-colors" />
                     <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover/info:flex items-center bg-zinc-900 border border-zinc-800 text-white text-[11px] font-sans font-normal px-2 py-0.5 rounded shadow-md whitespace-nowrap z-50 pointer-events-none">
-                      {`Source Type: ${selectedSignal.source_type || "Sustainability Framework"}`}
+                      {`Source Type: ${selectedSignal.source_type || "News Report"}`}
                     </div>
                   </div>
                 </div>
@@ -928,7 +869,7 @@ export default function SustainabilityIntelligencePane({
                   })}
                 </div>
                 <span className="text-[12.5px] font-bold text-zinc-700 tracking-tight font-sans">
-                  {selectedSignal.impact_level}
+                  {selectedSignal.impact_level || "N/A"}
                 </span>
               </div>
             </div>
@@ -938,23 +879,23 @@ export default function SustainabilityIntelligencePane({
               <p className="font-[350] text-zinc-800 leading-relaxed text-left" style={{ fontWeight: 350 }}>
                 {selectedSignal.summary}
               </p>
-              
+
               <div className="flex items-start gap-1.5 select-none text-[11px] text-zinc-600 mt-1">
                 <span className="font-normal text-zinc-600 mt-[3px]">Reference:</span>
                 {selectedSignal.source_article_url ? (
-                  <a 
+                  <a
                     href={selectedSignal.source_article_url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="group inline-flex items-center justify-center px-1.5 h-[17px] bg-zinc-100 border border-zinc-200 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-600 rounded-[3px] text-[10px] font-semibold text-zinc-700 transition-colors cursor-pointer select-none"
-                    title={selectedSignal.source || "Primary Source"}
+                    title="Primary Source"
                   >
                     1
                   </a>
                 ) : (
-                  <span 
+                  <span
                     className="group inline-flex items-center justify-center px-1.5 h-[17px] bg-zinc-100 border border-zinc-200 rounded-[3px] text-[10px] font-semibold text-zinc-700 select-none"
-                    title={selectedSignal.source || "Primary Source"}
+                    title="Primary Source"
                   >
                     1
                   </span>
@@ -963,40 +904,58 @@ export default function SustainabilityIntelligencePane({
             </div>
 
             {/* Business Impact bullet section */}
-            <div className="flex flex-col gap-2 mt-2">
-              <h3 className="text-[13px] font-semibold tracking-tight text-zinc-800 font-sans">
-                Business Impact
-              </h3>
-              <div className="bg-[#eef1fe]/60 border border-violet-100 p-4 rounded-[4px] flex flex-col gap-3">
-                {selectedSignal.business_impact.map((bullet, idx) => (
-                  <div key={idx} className="flex gap-2.5 items-start">
-                    <span className="text-[#2d39d2] text-xs mt-1 shrink-0 select-none">•</span>
-                    <p className="text-[13px] leading-relaxed text-zinc-800 font-[350] select-text font-sans" style={{ fontWeight: 350 }}>
-                      {bullet}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Similar Sustainability Movements */}
-            {selectedSignal.similar_movements && selectedSignal.similar_movements.length > 0 && (
-              <div className="flex flex-col gap-1.5 mt-4 select-text">
-                <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
-                  Similar Sustainability Movements
+            {selectedSignal.business_impact.length > 0 && (
+              <div className="flex flex-col gap-2 mt-2">
+                <h3 className="text-[13px] font-semibold tracking-tight text-zinc-800 font-sans">
+                  Business Impact
                 </h3>
-                <div className="flex flex-col gap-1.5 ml-1">
-                  {selectedSignal.similar_movements.map((item, idx) => (
-                    <div className="flex items-start gap-2 py-0.5 text-[12px]" key={idx}>
-                      <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
-                      <span className="text-left text-zinc-700 font-normal font-sans text-[12px]">
-                        {item.title}
-                      </span>
+                <div className="bg-[#eef1fe]/60 border border-violet-100 p-4 rounded-[4px] flex flex-col gap-3">
+                  {selectedSignal.business_impact.map((bullet, idx) => (
+                    <div key={idx} className="flex gap-2.5 items-start">
+                      <span className="text-[#2d39d2] text-xs mt-1 shrink-0 select-none">•</span>
+                      <p className="text-[13px] leading-relaxed text-zinc-800 font-[350] select-text font-sans" style={{ fontWeight: 350 }}>
+                        {bullet}
+                      </p>
                     </div>
                   ))}
                 </div>
               </div>
             )}
+
+            {/* Similar Sustainability Movements */}
+            <div className="flex flex-col gap-1.5 mt-4 select-text">
+              <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
+                Similar Sustainability Movements
+              </h3>
+              <div className="flex flex-col gap-1.5 ml-1">
+                {isFetchingSimilar ? (
+                  <div className="text-[12px] text-zinc-500 animate-pulse py-1 font-sans">
+                    Fetching similar movements...
+                  </div>
+                ) : similar.length > 0 ? (
+                  similar.map((item, idx) => (
+                    <div className="flex items-start gap-2 py-0.5 text-[12px]" key={idx}>
+                      <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
+                      <button
+                        onClick={() => {
+                          if (item.signal_id) {
+                            const target = signals.find((s) => s.id === item.signal_id);
+                            if (target) setSelectedSignal(target);
+                          }
+                        }}
+                        className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
+                      >
+                        {item.title}
+                      </button>
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-[12px] text-zinc-400 py-1 font-sans">
+                    No similar movements found
+                  </div>
+                )}
+              </div>
+            </div>
 
             {/* Explore Decision Intelligence section */}
             <div className="flex flex-col gap-1.5 mt-4 select-text">
