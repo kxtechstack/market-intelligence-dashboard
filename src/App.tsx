@@ -38,7 +38,8 @@ import {
   MessageSquare,
   Bookmark,
   Check,
-  ArrowRight
+  ArrowRight,
+  Sprout
 } from "lucide-react";
 
 interface TopMenuBarProps {
@@ -52,8 +53,218 @@ interface TopMenuBarProps {
   creditUsage?: { used: number; total: number; remaining: number } | null;
   fetchCreditUsage?: () => void;
   onNavigateSignal?: (module: string, signalId: string) => void;
+  onOpenDecisionHistory?: () => void;
   onLogout: () => void;
 }
+
+interface SearchFilterRule {
+  column: string;
+  op: "eq" | "is";
+  value: string | boolean | null;
+}
+
+interface GlobalSearchModuleConfig {
+  id: string;
+  label: string;
+  desc: string;
+  icon: React.ComponentType<{ className?: string }>;
+  unit: string;
+  count: {
+    table: string;
+    useUserId?: boolean;
+    skipClientId?: boolean;
+    filters?: SearchFilterRule[];
+  } | null;
+  search: {
+    table: string;
+    columns: string[];
+    select: string;
+    titleField: string;
+    summaryField?: string;
+    dateColumn?: string;
+    fallbackTitle: string;
+    stripHtmlSummary?: boolean;
+    useUserId?: boolean;
+    filters?: SearchFilterRule[];
+  } | null;
+}
+
+const SUSTAINABILITY_MODULE_ID = "ab5dc719-9d19-4e17-af80-5f7179d4e827";
+
+const GLOBAL_SEARCH_MODULES: GlobalSearchModuleConfig[] = [
+  {
+    id: "decision_intelligence",
+    label: "Decision Intelligence",
+    desc: "Automated executive synthesis & strategic implications",
+    icon: Layers,
+    unit: "threads",
+    count: {
+      table: "dr_conversations",
+      useUserId: true,
+      filters: [{ column: "deleted_at", op: "is", value: null }],
+    },
+    search: {
+      table: "dr_conversations",
+      columns: ["title"],
+      select: "id, title, updated_at",
+      titleField: "title",
+      dateColumn: "updated_at",
+      fallbackTitle: "Decision Thread",
+      useUserId: true,
+      filters: [{ column: "deleted_at", op: "is", value: null }],
+    },
+  },
+  {
+    id: "market_dynamics",
+    label: "Market Dynamics",
+    desc: "Real-time industry movements, trends & competitive forces",
+    icon: TrendingUp,
+    unit: "signals",
+    count: {
+      table: "market_dynamics_signals",
+    },
+    search: {
+      table: "market_insights_live",
+      columns: ["title", "summary"],
+      select: "id, title, summary, category, created_at",
+      titleField: "title",
+      summaryField: "summary",
+      dateColumn: "created_at",
+      fallbackTitle: "Market Insight",
+    },
+  },
+  {
+    id: "policy_risk_monitor",
+    label: "Policy & Risk Monitor",
+    desc: "Prudential regulatory consultations & compliance intelligence",
+    icon: ShieldAlert,
+    unit: "signals",
+    count: {
+      table: "policy_signals",
+    },
+    search: {
+      table: "policy_signals",
+      columns: ["signal_title", "summary"],
+      select: "id, signal_title, summary, category, source_published_date",
+      titleField: "signal_title",
+      summaryField: "summary",
+      dateColumn: "source_published_date",
+      fallbackTitle: "Policy Signal",
+    },
+  },
+  {
+    id: "foreward_outlook",
+    label: "Forward Outlook",
+    desc: "Horizon-scanning signals and scenario forecasting",
+    icon: Compass,
+    unit: "signals",
+    count: {
+      table: "trend_signals",
+    },
+    search: {
+      table: "trend_signals",
+      columns: ["signal_title", "summary"],
+      select: "id, signal_title, summary, source_published_date",
+      titleField: "signal_title",
+      summaryField: "summary",
+      dateColumn: "source_published_date",
+      fallbackTitle: "Forward Outlook Signal",
+    },
+  },
+  {
+    id: "sustainability_intelligence",
+    label: "Sustainability Intelligence",
+    desc: "Climate, ESG governance & sustainable supply chain signals",
+    icon: Sprout,
+    unit: "signals",
+    count: {
+      table: "sustainability_signals",
+      filters: [{ column: "module_id", op: "eq", value: SUSTAINABILITY_MODULE_ID }],
+    },
+    search: {
+      table: "sustainability_signals",
+      columns: ["signal_title", "summary"],
+      select: "id, signal_title, summary, source_published_date",
+      titleField: "signal_title",
+      summaryField: "summary",
+      dateColumn: "source_published_date",
+      fallbackTitle: "Sustainability Signal",
+      filters: [{ column: "module_id", op: "eq", value: SUSTAINABILITY_MODULE_ID }],
+    },
+  },
+  {
+    id: "find_opportunities",
+    label: "Find Opportunities",
+    desc: "Market disruption scans and growth vectors",
+    icon: Search,
+    unit: "signals",
+    count: {
+      table: "",
+    },
+    search: {
+      table: "",
+      columns: [],
+      select: "",
+      titleField: "",
+      dateColumn: "",
+      fallbackTitle: "",
+    },
+  },
+  {
+    id: "competitive_radar",
+    label: "Competitive Intelligence",
+    desc: "Peer group telemetry and strategic shifts",
+    icon: Radar,
+    unit: "signals",
+    count: {
+      table: "competitor_signals_live",
+    },
+    search: {
+      table: "competitor_changes_live",
+      columns: ["signal_title", "summary"],
+      select: "id, signal_title, summary, event_date",
+      titleField: "signal_title",
+      summaryField: "summary",
+      dateColumn: "event_date",
+      fallbackTitle: "Competitive Signal",
+    },
+  },
+  {
+    id: "voice_of_customer",
+    label: "Voice of Market",
+    desc: "Analyst posts, announcements and market perspectives",
+    icon: MessageSquare,
+    unit: "posts",
+    count: {
+      table: "vom_posts",
+      filters: [{ column: "status", op: "eq", value: "published" }],
+    },
+    search: {
+      table: "vom_posts",
+      columns: ["title", "body"],
+      select: "id, title, body, published_at",
+      titleField: "title",
+      summaryField: "body",
+      dateColumn: "published_at",
+      stripHtmlSummary: true,
+      fallbackTitle: "Voice of Market Post",
+      filters: [{ column: "status", op: "eq", value: "published" }],
+    },
+  },
+  {
+    id: "my_bookmarks",
+    label: "My Notes & Bookmarks",
+    desc: "Saved intelligence signals, notes, and bookmarked reports",
+    icon: Bookmark,
+    unit: "saved",
+    count: {
+      table: "bookmarks",
+      useUserId: true,
+      skipClientId: true,
+    },
+    search: null,
+  },
+];
 
 function TopMenuBar({
   activeTab,
@@ -66,6 +277,7 @@ function TopMenuBar({
   creditUsage: propCreditUsage,
   fetchCreditUsage,
   onNavigateSignal,
+  onOpenDecisionHistory,
   onLogout,
 }: TopMenuBarProps) {
   const [openDropdown, setOpenDropdown] = useState<"resources" | "user" | null>(null);
@@ -99,59 +311,66 @@ function TopMenuBar({
     async function searchSignals() {
       setIsSearchingSignals(true);
       try {
-        const [policyRes, marketRes, trendRes] = await Promise.all([
-          supabase.from("policy_signals")
-            .select("id, signal_title, summary, category, source_published_date")
-            .eq("client_id", clientId)
-            .or(`signal_title.ilike.%${q}%,summary.ilike.%${q}%`)
-            .limit(10),
-          supabase.from("market_insights_live")
-            .select("id, title, summary, category, created_at")
-            .eq("client_id", clientId)
-            .or(`title.ilike.%${q}%,summary.ilike.%${q}%`)
-            .limit(10),
-          supabase.from("trend_signals")
-            .select("id, title, summary, category, created_at")
-            .eq("client_id", clientId)
-            .or(`title.ilike.%${q}%,summary.ilike.%${q}%`)
-            .limit(10),
-        ]);
+        const perModuleResults = await Promise.all(
+          GLOBAL_SEARCH_MODULES.map(async (mod) => {
+            const cfg = mod.search;
+            if (!cfg || !cfg.table || cfg.columns.length === 0) return [];
+            if (cfg.useUserId && !userId) return [];
+
+            try {
+              let query = supabase
+                .from(cfg.table)
+                .select(cfg.select)
+                .eq("client_id", clientId);
+
+              if (cfg.useUserId && userId) {
+                query = query.eq("user_id", userId);
+              }
+              for (const f of cfg.filters || []) {
+                if (f.op === "is") {
+                  query = query.is(f.column, f.value as null | boolean);
+                } else {
+                  query = query.eq(f.column, f.value);
+                }
+              }
+
+              if (cfg.columns.length === 1) {
+                query = query.ilike(cfg.columns[0], `%${q}%`);
+              } else {
+                const orExpr = cfg.columns.map((col) => `${col}.ilike.%${q}%`).join(",");
+                query = query.or(orExpr);
+              }
+
+              const { data, error } = await query.limit(10);
+              if (error) {
+                console.error(`Global search error for ${mod.label} (${cfg.table}):`, error);
+                return [];
+              }
+
+              return (data || []).map((item: any) => {
+                const rawSummary = cfg.summaryField ? (item[cfg.summaryField] || "") : "";
+                const summary = cfg.stripHtmlSummary && rawSummary
+                  ? String(rawSummary).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+                  : rawSummary;
+
+                return {
+                  id: item.id,
+                  title: item[cfg.titleField] || summary || cfg.fallbackTitle,
+                  summary,
+                  module: mod.id,
+                  moduleLabel: mod.label,
+                  date: cfg.dateColumn ? item[cfg.dateColumn] : undefined,
+                };
+              });
+            } catch (err) {
+              console.error(`Global search error for ${mod.label} (${cfg.table}):`, err);
+              return [];
+            }
+          })
+        );
 
         if (!isMounted) return;
-
-        const results: any[] = [];
-        (policyRes.data || []).forEach(item => {
-          results.push({
-            id: item.id,
-            title: item.signal_title || item.summary || "Policy Signal",
-            summary: item.summary || "",
-            module: "policy_risk_monitor",
-            moduleLabel: "Policy & Risk Monitor",
-            date: item.source_published_date
-          });
-        });
-        (marketRes.data || []).forEach(item => {
-          results.push({
-            id: item.id,
-            title: item.title || item.summary || "Market Insight",
-            summary: item.summary || "",
-            module: "market_dynamics",
-            moduleLabel: "Market Dynamics",
-            date: item.created_at
-          });
-        });
-        (trendRes.data || []).forEach(item => {
-          results.push({
-            id: item.id,
-            title: item.title || item.summary || "Forward Outlook Signal",
-            summary: item.summary || "",
-            module: "foreward_outlook",
-            moduleLabel: "Forward Outlook",
-            date: item.created_at
-          });
-        });
-
-        setSignalSearchResults(results);
+        setSignalSearchResults(perModuleResults.flat());
       } catch (err) {
         console.error("Global signal search error:", err);
         if (isMounted) setSignalSearchResults([]);
@@ -165,7 +384,7 @@ function TopMenuBar({
       isMounted = false;
       clearTimeout(timer);
     };
-  }, [searchQuery, clientId]);
+  }, [searchQuery, clientId, userId]);
   const [showPricingModal, setShowPricingModal] = useState(false);
   const [showDocsModal, setShowDocsModal] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -208,49 +427,66 @@ function TopMenuBar({
     }
   }, [clientId, userId, fetchCreditUsage]);
 
-  const [moduleCounts, setModuleCounts] = useState<Record<string, number>>({
-    policy_risk_monitor: 0,
-    market_dynamics: 0,
-    foreward_outlook: 0,
-    decision_intelligence: 0,
-    find_opportunities: 0,
-    competitive_radar: 0,
-    voice_of_customer: 0,
-    my_bookmarks: 0,
-  });
+  const [moduleCounts, setModuleCounts] = useState<Record<string, number>>(() =>
+    Object.fromEntries(GLOBAL_SEARCH_MODULES.map((m) => [m.id, 0]))
+  );
+
+  const loadCounts = React.useCallback(async () => {
+    if (!clientId) return;
+    try {
+      const entries = await Promise.all(
+        GLOBAL_SEARCH_MODULES.map(async (mod) => {
+          const cfg = mod.count;
+          if (!cfg || !cfg.table) return [mod.id, 0] as const;
+          if (cfg.useUserId && !userId) return [mod.id, 0] as const;
+
+          try {
+            let query = supabase
+              .from(cfg.table)
+              .select("id", { count: "exact", head: true });
+
+            if (!cfg.skipClientId) {
+              query = query.eq("client_id", clientId);
+            }
+            if (cfg.useUserId && userId) {
+              query = query.eq("user_id", userId);
+            }
+            for (const f of cfg.filters || []) {
+              if (f.op === "is") {
+                query = query.is(f.column, f.value as null | boolean);
+              } else {
+                query = query.eq(f.column, f.value);
+              }
+            }
+
+            const { count, error } = await query;
+            if (error) {
+              console.error(`Failed to load count for ${mod.label} (${cfg.table}):`, error);
+              return [mod.id, 0] as const;
+            }
+            return [mod.id, count ?? 0] as const;
+          } catch (err) {
+            console.error(`Failed to load count for ${mod.label} (${cfg.table}):`, err);
+            return [mod.id, 0] as const;
+          }
+        })
+      );
+
+      setModuleCounts(Object.fromEntries(entries));
+    } catch (err) {
+      console.error("Failed to load module counts:", err);
+    }
+  }, [clientId, userId]);
 
   useEffect(() => {
-    if (!clientId) return;
-    async function loadCounts() {
-      try {
-        const [policyRes, marketRes, trendRes, bookmarksRes, diConvRes] = await Promise.all([
-          supabase.from("policy_signals").select("id", { count: "exact", head: true }).eq("client_id", clientId),
-          supabase.from("market_dynamics_signals").select("id", { count: "exact", head: true }).eq("client_id", clientId),
-          supabase.from("trend_signals").select("id", { count: "exact", head: true }).eq("client_id", clientId),
-          userId
-            ? supabase.from("bookmarks").select("id", { count: "exact", head: true }).eq("user_id", userId)
-            : Promise.resolve({ count: 0 }),
-          userId
-            ? supabase.from("di_conversations").select("id", { count: "exact", head: true }).eq("client_id", clientId).eq("user_id", userId)
-            : Promise.resolve({ count: 0 }),
-        ]);
-
-        setModuleCounts({
-          policy_risk_monitor: policyRes.count ?? 0,
-          market_dynamics: marketRes.count ?? 0,
-          foreward_outlook: trendRes.count ?? 0,
-          decision_intelligence: diConvRes.count ?? 0,
-          my_bookmarks: bookmarksRes.count ?? 0,
-          find_opportunities: 0,
-          competitive_radar: 0,
-          voice_of_customer: 0,
-        });
-      } catch (err) {
-        console.error("Failed to load module counts", err);
-      }
-    }
     loadCounts();
-  }, [clientId, userId]);
+  }, [loadCounts]);
+
+  useEffect(() => {
+    if (showSearchModal) {
+      loadCounts();
+    }
+  }, [showSearchModal, loadCounts]);
 
   useEffect(() => {
     if (isDarkMode) {
@@ -294,80 +530,7 @@ function TopMenuBar({
     setIsDarkMode((prev) => !prev);
   };
 
-  const moduleList = [
-    {
-      id: "decision_intelligence",
-      label: "Decision Intelligence",
-      desc: "Automated executive synthesis & strategic implications",
-      icon: Layers,
-      countKey: "decision_intelligence",
-      defaultCount: 0,
-      unit: "reports",
-    },
-    {
-      id: "market_dynamics",
-      label: "Market Dynamics",
-      desc: "Real-time industry movements, trends & competitive forces",
-      icon: TrendingUp,
-      countKey: "market_dynamics",
-      defaultCount: 0,
-      unit: "signals",
-    },
-    {
-      id: "policy_risk_monitor",
-      label: "Policy & Risk Monitor",
-      desc: "Prudential regulatory consultations & compliance intelligence",
-      icon: ShieldAlert,
-      countKey: "policy_risk_monitor",
-      defaultCount: 0,
-      unit: "signals",
-    },
-    {
-      id: "foreward_outlook",
-      label: "Forward Outlook",
-      desc: "Horizon-scanning signals and scenario forecasting",
-      icon: Compass,
-      countKey: "foreward_outlook",
-      defaultCount: 0,
-      unit: "signals",
-    },
-    {
-      id: "find_opportunities",
-      label: "Find Opportunities",
-      desc: "Market disruption scans and growth vectors",
-      icon: Search,
-      countKey: "find_opportunities",
-      defaultCount: 0,
-      unit: "signals",
-    },
-    {
-      id: "competitive_radar",
-      label: "Competitive Intelligence",
-      desc: "Peer group telemetry and strategic shifts",
-      icon: Radar,
-      countKey: "competitive_radar",
-      defaultCount: 0,
-      unit: "signals",
-    },
-    {
-      id: "voice_of_customer",
-      label: "Voice of Market",
-      desc: "Analyst posts, announcements and market perspectives",
-      icon: MessageSquare,
-      countKey: "voice_of_customer",
-      defaultCount: 0,
-      unit: "signals",
-    },
-    {
-      id: "my_bookmarks",
-      label: "My Notes & Bookmarks",
-      desc: "Saved intelligence signals, notes, and bookmarked reports",
-      icon: Bookmark,
-      countKey: "my_bookmarks",
-      defaultCount: 0,
-      unit: "saved",
-    },
-  ];
+  const moduleList = GLOBAL_SEARCH_MODULES;
 
   const resourceList = [
     { label: "Documentation & API", desc: "Developer integration guides, schemas & endpoints", action: () => setShowDocsModal(true) },
@@ -589,7 +752,7 @@ function TopMenuBar({
                       Signals & Content Results
                     </span>
                     <span className="text-[11px] font-medium text-zinc-400">
-                      {isSearchingSignals ? "Searching..." : `${signalSearchResults.length} ${signalSearchResults.length === 1 ? "signal" : "signals"}`}
+                      {isSearchingSignals ? "Searching..." : `${signalSearchResults.length} ${signalSearchResults.length === 1 ? "result" : "results"}`}
                     </span>
                   </div>
 
@@ -605,7 +768,7 @@ function TopMenuBar({
                     <div className="space-y-1">
                       {signalSearchResults.map((sig) => (
                         <button
-                          key={sig.id}
+                          key={`${sig.module}-${sig.id}`}
                           onClick={() => {
                             onTabChange(sig.module);
                             if (onNavigateSignal) {
@@ -653,7 +816,7 @@ function TopMenuBar({
                     <div className="space-y-1">
                       {filteredModules.map((m) => {
                         const IconComponent = m.icon;
-                        const countVal = moduleCounts[m.countKey] ?? m.defaultCount;
+                        const countVal = moduleCounts[m.id] ?? 0;
                         const isActive = activeTab === m.id;
 
                         return (
@@ -661,6 +824,9 @@ function TopMenuBar({
                             key={m.id}
                             onClick={() => {
                               onTabChange(m.id);
+                              if (m.id === "decision_intelligence") {
+                                onOpenDecisionHistory?.();
+                              }
                               setShowSearchModal(false);
                               setSearchQuery("");
                             }}
@@ -941,6 +1107,7 @@ export default function App() {
   }, [activeTab, companyName, isLoggedIn, isRecoveryFlow]);
 
   const [navigatedItemId, setNavigatedItemId] = useState<string | null>(null);
+  const [openDiHistoryTrigger, setOpenDiHistoryTrigger] = useState(0);
   const [initialQuery, setInitialQuery] = useState<{query: string, timestamp: number}>({query: "", timestamp: 0});
   const [diReturnConfig, setDiReturnConfig] = useState<{tab: string, label: string} | null>(null);
 
@@ -1393,6 +1560,8 @@ export default function App() {
             onReturn={handleReturn} 
             clientId={clientId || ""}
             userId={userId || ""}
+            navigatedItemId={navigatedItemId}
+            onClearNavigatedItem={() => setNavigatedItemId(null)}
           />
         )}
         <div className={activeTab === "sustainability_intelligence" ? "flex-1 flex flex-col overflow-hidden" : "hidden"}>
@@ -1401,6 +1570,8 @@ export default function App() {
             clientId={clientId || ""}
             industry={industry || ""}
             userId={userId || ""}
+            navigatedItemId={activeTab === "sustainability_intelligence" ? navigatedItemId : null}
+            onClearNavigatedItem={() => setNavigatedItemId(null)}
             onSwitchToDecisionIntelligence={(query, tab, label, returnLabel) => {
               setInitialQuery({query, timestamp: Date.now()});
               setDiReturnConfig({tab, label: returnLabel});
@@ -1449,6 +1620,9 @@ export default function App() {
             initialQuery={initialQuery}
             returnLabel={diReturnConfig?.label}
             fetchCreditUsage={fetchCreditUsage}
+            navigatedItemId={activeTab === "decision_intelligence" ? navigatedItemId : null}
+            onClearNavigatedItem={() => setNavigatedItemId(null)}
+            openHistoryTrigger={openDiHistoryTrigger}
           />
         </div>
 
@@ -1520,6 +1694,7 @@ export default function App() {
           setActiveTab(module);
           setNavigatedItemId(signalId);
         }}
+        onOpenDecisionHistory={() => setOpenDiHistoryTrigger((n) => n + 1)}
         onLogout={handleLogout}
       />
 

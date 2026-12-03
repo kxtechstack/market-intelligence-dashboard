@@ -3,17 +3,22 @@ import { ExternalLink, BarChart2, ArrowUpRight } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { DecisionReportPayload, InferenceReportPayload, ReportSource, ReportBlock, FrameworkReportPayload } from "../types";
+import { SUSTAINABILITY_MODULE_ID } from "../constants";
 
 const MODULE_FALLBACK: Record<string, string> = {
   '777a2b2e-8bb2-44ef-a4f2-1c0c1e03b960': 'Policy & Risk',
   '55c5ee19-bfca-468b-81b3-b89ca4f303c8': 'Market Dynamics',
   '2eb989fd-0ea0-4320-b73a-f7eb8b970473': 'Forward Outlook',
+  [SUSTAINABILITY_MODULE_ID]: 'Sustainability Intelligence',
+  'sustainability': 'Sustainability Intelligence',
 };
 
 const MODULE_TAB_LABEL: Record<string, string> = {
   "Policy & Risk": "Policy & Risk Monitor",
   "Market Dynamics": "Market Dynamics",
   "Forward Outlook": "Forward Outlook",
+  "sustainability": "Sustainability Intelligence",
+  "Sustainability Intelligence": "Sustainability Intelligence",
 };
 
 interface ReportViewProps {
@@ -192,18 +197,25 @@ export default function ReportView({
               return <div key={source.index ?? idx}>{rowInner}</div>;
             }
 
+            const mod = source.module || "";
             const tabLabel =
-              !isSec && source.module && source.signal_id
-                ? MODULE_TAB_LABEL[source.module]
+              !isSec && mod && source.signal_id
+                ? MODULE_TAB_LABEL[mod] || MODULE_TAB_LABEL[mod.toLowerCase()]
                 : undefined;
+
+            const isSustainability =
+              !isSec &&
+              (mod.toLowerCase().includes("sustainability") || mod === SUSTAINABILITY_MODULE_ID);
 
             const pillClass = isSec
               ? "shrink-0 w-[112px] flex items-center justify-center rounded-[3px] py-0.5 text-[9.5px] uppercase tracking-wider font-medium font-sans bg-amber-50 border border-amber-200/80 text-amber-800"
+              : isSustainability
+              ? "shrink-0 w-[112px] flex items-center justify-center rounded-[3px] py-0.5 text-[9.5px] uppercase tracking-wider font-medium font-sans bg-emerald-50/80 border border-emerald-200 text-emerald-700"
               : "shrink-0 w-[112px] flex items-center justify-center rounded-[3px] py-0.5 text-[9.5px] uppercase tracking-wider font-medium font-sans bg-blue-50 border border-blue-200/80 text-blue-800";
 
             const pillLabel = isSec
               ? "10-K"
-              : (source.module && MODULE_FALLBACK[source.module]) ||
+              : (mod && (MODULE_FALLBACK[mod] || MODULE_FALLBACK[mod.toLowerCase()])) ||
                 source.module ||
                 "Client";
 

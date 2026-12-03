@@ -32,6 +32,8 @@ interface VoiceOfMarketPaneProps {
   onReturn?: () => void;
   clientId?: string;
   userId?: string;
+  navigatedItemId?: string | null;
+  onClearNavigatedItem?: () => void;
 }
 
 interface CategoryItem {
@@ -443,7 +445,7 @@ function VideoPlayer({ file }: { file: AttachmentItem }) {
   );
 }
 
-export default function VoiceOfMarketPane({ onReturn, clientId }: VoiceOfMarketPaneProps) {
+export default function VoiceOfMarketPane({ onReturn, clientId, navigatedItemId, onClearNavigatedItem }: VoiceOfMarketPaneProps) {
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [allCategories, setAllCategories] = useState<CategoryItem[]>([]);
   const [posts, setPosts] = useState<PostItem[]>([]);
@@ -453,6 +455,8 @@ export default function VoiceOfMarketPane({ onReturn, clientId }: VoiceOfMarketP
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set());
   const [hasReloaded, setHasReloaded] = useState(false);
+  const [highlightedPostId, setHighlightedPostId] = useState<string | null>(null);
+  const postRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const fetchPosts = useCallback(async (isRetry = false) => {
     if (!clientId) {
@@ -500,6 +504,35 @@ export default function VoiceOfMarketPane({ onReturn, clientId }: VoiceOfMarketP
   useEffect(() => {
     fetchPosts();
   }, [fetchPosts]);
+
+  useEffect(() => {
+    if (!navigatedItemId || isLoading) return;
+    const found = posts.some((p) => p.id === navigatedItemId);
+    if (!found) {
+      if (activeCategory !== null) {
+        setActiveCategory(null);
+        return;
+      }
+      onClearNavigatedItem?.();
+      return;
+    }
+
+    const targetId = navigatedItemId;
+    setHighlightedPostId(targetId);
+    requestAnimationFrame(() => {
+      const el = postRefs.current[targetId];
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+    onClearNavigatedItem?.();
+  }, [navigatedItemId, isLoading, posts, activeCategory]);
+
+  useEffect(() => {
+    if (!highlightedPostId) return;
+    const timer = setTimeout(() => setHighlightedPostId(null), 3000);
+    return () => clearTimeout(timer);
+  }, [highlightedPostId]);
 
   // If a file link fails (e.g. expired link), reload posts once automatically
   const handleLinkExpiredOrError = () => {
@@ -709,8 +742,13 @@ export default function VoiceOfMarketPane({ onReturn, clientId }: VoiceOfMarketP
                     return (
                       <div 
                         key={post.id}
+                        ref={(el) => { postRefs.current[post.id] = el; }}
                         style={{ fontWeight: 350 }} 
-                        className="bg-white border border-zinc-200/90 rounded-[4px] p-6 shadow-2xs space-y-4 text-zinc-800 text-[12.5px] leading-relaxed font-sans relative"
+                        className={`bg-white border rounded-[4px] p-6 shadow-2xs space-y-4 text-zinc-800 text-[12.5px] leading-relaxed font-sans relative transition-all ${
+                          highlightedPostId === post.id
+                            ? "border-[#2d39d2] ring-2 ring-[#2d39d2]/25"
+                            : "border-zinc-200/90"
+                        }`}
                       >
                         {/* Header Row: Tag & Bookmark Icon */}
                         <div className="flex items-center justify-between w-full">

@@ -59,12 +59,13 @@ import {
   ExternalLink,
   PlusCircle,
   MinusCircle,
+  Leaf,
 } from "lucide-react";
 import { jsPDF } from "jspdf";
 import { ChatMessage } from "../types";
 import { ChatSources } from "./ChatSources";
 import ReportView from "./ReportView";
-import { API_URL, MARKET_DYNAMICS_MODULE_ID, POLICY_RISK_MODULE_ID, FORWARD_OUTLOOK_MODULE_ID } from "../constants";
+import { API_URL, MARKET_DYNAMICS_MODULE_ID, POLICY_RISK_MODULE_ID, FORWARD_OUTLOOK_MODULE_ID, SUSTAINABILITY_MODULE_ID } from "../constants";
 import { supabase } from "../lib/supabase";
 
 interface ChatSession {
@@ -165,6 +166,13 @@ const getSourceBadge = (moduleName: string) => {
       icon: ShieldAlert,
     };
   }
+  if (moduleName.includes("Sustainability")) {
+    return {
+      bg: "bg-emerald-50/80 border-emerald-200 text-emerald-700",
+      dot: "bg-emerald-500",
+      icon: Leaf,
+    };
+  }
   return {
     bg: "bg-blue-50/80 border-blue-200 text-blue-700",
     dot: "bg-blue-500",
@@ -252,6 +260,10 @@ const BRIEFING_MODULES = [
     id: FORWARD_OUTLOOK_MODULE_ID,
     name: "Forward Outlook",
   },
+  {
+    id: SUSTAINABILITY_MODULE_ID,
+    name: "Sustainability Intelligence",
+  },
 ];
 
 
@@ -273,11 +285,13 @@ const MODULE_TO_TAB: Record<string, { tabId: string; tabLabel: string }> = {
   "Forward Outlook": { tabId: "foreward_outlook", tabLabel: "Forward Outlook" },
   "Competitive Radar": { tabId: "competitive_radar", tabLabel: "Competitive Radar" },
   "Voice of Customer": { tabId: "voice_of_customer", tabLabel: "Voice of Customer" },
+  "sustainability": { tabId: "sustainability_intelligence", tabLabel: "Sustainability Intelligence" },
+  "Sustainability Intelligence": { tabId: "sustainability_intelligence", tabLabel: "Sustainability Intelligence" },
 };
 
 const getTargetTabInfo = (item: { title?: string; category?: string; module?: string }) => {
-  if (item.module && MODULE_TO_TAB[item.module]) {
-    return MODULE_TO_TAB[item.module];
+  if (item.module && (MODULE_TO_TAB[item.module] || MODULE_TO_TAB[item.module.toLowerCase()])) {
+    return MODULE_TO_TAB[item.module] || MODULE_TO_TAB[item.module.toLowerCase()];
   }
   const cat = (item.category || "").toLowerCase();
   if (cat.includes("policy") || cat.includes("regulatory") || cat.includes("compliance")) {
@@ -705,6 +719,8 @@ export default function LandingPane({
       onTabChange("policy_risk_monitor", signal.id);
     } else if (moduleId === FORWARD_OUTLOOK_MODULE_ID) {
       onTabChange("foreward_outlook", signal.id);
+    } else if (moduleId === SUSTAINABILITY_MODULE_ID) {
+      onTabChange("sustainability_intelligence", signal.id);
     }
   };
 
@@ -886,9 +902,15 @@ export default function LandingPane({
     return "Earlier";
   }
 
-    const handleSourceOpen = (source: any) => {
+  const handleSourceOpen = (source: any) => {
     console.log("[DI open]", source.module, "|", source.title, "| signal_id:", source.signal_id);
-    const tab = MODULE_TO_TAB[source.module || ""];
+    const mod = source.module || "";
+    const modName = source.module_name || "";
+    const tab =
+      MODULE_TO_TAB[mod] ||
+      MODULE_TO_TAB[mod.toLowerCase()] ||
+      MODULE_TO_TAB[modName] ||
+      MODULE_TO_TAB[modName.toLowerCase()];
     if (!tab || !onTabChange) return;
     onTabChange(tab.tabId, source.signal_id || undefined);
   };

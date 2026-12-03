@@ -56,6 +56,7 @@ import {
   ShieldAlert,
   ExternalLink,
   ArrowUpRight,
+  Leaf,
 } from "lucide-react";
 import { jsPDF } from "jspdf";
 import { ChatMessage } from "../types";
@@ -76,13 +77,32 @@ export interface AnswerSource {
   // the card the news sits on (Forward Outlook trend or Market Dynamics card)
   card?: { kind: "trend" | "market_card"; id: string; name?: string | null } | null;
   document?: { source_id: string; name: string; kind: string; kind_label: string; can_open: boolean } | null;
+  // SEC 10-K source (module "sec"): url is the filing on sec.gov
+  url?: string | null;
+  sec?: { ticker?: string; company?: string; fiscal_year?: number; period_end?: string; filing_date?: string } | null;
 }
+
+// a chart the backend drew from stored 10-K numbers (PNG as base64 text)
+export interface AnswerChart {
+  kind: "line" | "bar" | "pie" | "scatter";
+  title: string;
+  note?: string | null;
+  image?: string | null;
+  sources?: number[];
+}
+
+// an SEC source opens its filing, and only on sec.gov
+const SEC_LINK = /^https:\/\/(www\.)?sec\.gov\//i;
+const secLinkOf = (src: { module?: string; url?: string | null }) =>
+  src.module === "sec" && typeof src.url === "string" && SEC_LINK.test(src.url) ? src.url : null;
 
 export interface AnswerDetails {
   body?: string;
   sources?: AnswerSource[];
   // news found but not used in the answer (shown as one closed line)
   other_sources?: AnswerSource[];
+  // charts drawn by the backend (only when the answer has 3+ stored 10-K numbers)
+  charts?: AnswerChart[];
 }
 
 export type DIChatMessage = ChatMessage & {
@@ -181,6 +201,13 @@ const getSourceBadge = (moduleName: string) => {
       icon: ShieldAlert,
     };
   }
+  if (moduleName.includes("Sustainability")) {
+    return {
+      bg: "bg-emerald-50/80 border-emerald-200 text-emerald-700",
+      dot: "bg-emerald-500",
+      icon: Leaf,
+    };
+  }
   return {
     bg: "bg-blue-50/80 border-blue-200 text-blue-700",
     dot: "bg-blue-500",
@@ -199,6 +226,9 @@ interface DecisionIntelligencePaneProps {
   returnLabel?: string;
   fetchCreditUsage?: () => void;
   onCreditUsageUpdate?: () => void;
+  navigatedItemId?: string | null;
+  onClearNavigatedItem?: () => void;
+  openHistoryTrigger?: number;
 }
 
 const MODULE_TO_TAB: Record<string, { tabId: string; tabLabel: string }> = {
@@ -206,16 +236,18 @@ const MODULE_TO_TAB: Record<string, { tabId: string; tabLabel: string }> = {
   "market": { tabId: "market_dynamics", tabLabel: "Market Dynamics" },
   "outlook": { tabId: "foreward_outlook", tabLabel: "Forward Outlook" },
   "competitor": { tabId: "competitive_radar", tabLabel: "Competitive Radar" },
+  "sustainability": { tabId: "sustainability_intelligence", tabLabel: "Sustainability Intelligence" },
   "Policy & Risk": { tabId: "policy_risk_monitor", tabLabel: "Policy & Risk Monitor" },
   "Market Dynamics": { tabId: "market_dynamics", tabLabel: "Market Dynamics" },
   "Forward Outlook": { tabId: "foreward_outlook", tabLabel: "Forward Outlook" },
   "Competitive Radar": { tabId: "competitive_radar", tabLabel: "Competitive Radar" },
   "Voice of Customer": { tabId: "voice_of_customer", tabLabel: "Voice of Customer" },
+  "Sustainability Intelligence": { tabId: "sustainability_intelligence", tabLabel: "Sustainability Intelligence" },
 };
 
 const getTargetTabInfo = (item: { title?: string; category?: string; module?: string }) => {
-  if (item.module && MODULE_TO_TAB[item.module]) {
-    return MODULE_TO_TAB[item.module];
+  if (item.module && (MODULE_TO_TAB[item.module] || MODULE_TO_TAB[item.module.toLowerCase()])) {
+    return MODULE_TO_TAB[item.module] || MODULE_TO_TAB[item.module.toLowerCase()];
   }
   const cat = (item.category || "").toLowerCase();
   if (cat.includes("policy") || cat.includes("regulatory") || cat.includes("compliance")) {
@@ -343,6 +375,9 @@ export default function DecisionIntelligencePane({
   returnLabel,
   fetchCreditUsage,
   onCreditUsageUpdate,
+  navigatedItemId,
+  onClearNavigatedItem,
+  openHistoryTrigger,
 }: DecisionIntelligencePaneProps) {
   const [messages, setMessages] = useState<DIChatMessage[]>([]);
   const [savedMessageIds, setSavedMessageIds] = useState<Record<string, boolean>>({});
@@ -644,12 +679,26 @@ export default function DecisionIntelligencePane({
   }, []);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+  const scrollModeRef = useRef<"bottom" | "top">("bottom");
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
   useEffect(() => {
+    if (scrollModeRef.current === "top") {
+      if (chatScrollRef.current) {
+        chatScrollRef.current.scrollTop = 0;
+      }
+      requestAnimationFrame(() => {
+        if (chatScrollRef.current) {
+          chatScrollRef.current.scrollTop = 0;
+        }
+      });
+      scrollModeRef.current = "bottom";
+      return;
+    }
     scrollToBottom();
   }, [messages, loading]);
 
@@ -750,6 +799,11 @@ export default function DecisionIntelligencePane({
   }
 
   const handleSourceOpen = async (source: any) => {
+    if (source.module === "sec") {
+      const link = secLinkOf(source);
+      if (link) window.open(link, "_blank", "noopener,noreferrer");
+      return;
+    }
     if (source.module === "custom") {
       const doc = source.document;
       if (!doc || !doc.can_open || !doc.source_id) return;
@@ -770,7 +824,12 @@ export default function DecisionIntelligencePane({
 
     console.log("[DI open]", source.module, "|", source.title, "| signal_id:", source.signal_id, "| open_id:", source.open_id);
     const mod = source.module || "";
-    const tab = MODULE_TO_TAB[mod] || MODULE_TO_TAB[mod.toLowerCase()];
+    const modName = source.module_name || "";
+    const tab =
+      MODULE_TO_TAB[mod] ||
+      MODULE_TO_TAB[mod.toLowerCase()] ||
+      MODULE_TO_TAB[modName] ||
+      MODULE_TO_TAB[modName.toLowerCase()];
     if (!tab || !onTabChange) return;
     onTabChange(tab.tabId, source.open_id || source.signal_id || undefined);
   };
@@ -913,6 +972,7 @@ const DecisionChart: React.FC<{
       timestamp: new Date(),
     };
 
+    scrollModeRef.current = "bottom";
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
     setLoading(true);
@@ -1061,12 +1121,13 @@ const DecisionChart: React.FC<{
     }
   };
 
-  const handleSelectSession = async (session: ChatSession) => {
+  const openConversationById = async (conversationId: string) => {
     setShowPreviousChatsModal(false);
-    setActiveSessionId(session.id);
-    setCurrentConversationId(session.id);
+    setShowQuestionLibraryModal(false);
+    setActiveSessionId(conversationId);
+    setCurrentConversationId(conversationId);
     try {
-      const res = await diFetch(`/dynamic-rag/conversations/${session.id}`);
+      const res = await diFetch(`/dynamic-rag/conversations/${conversationId}`);
       if (res.ok) {
         const data = await res.json();
         const msgs = data.messages || [];
@@ -1086,6 +1147,7 @@ const DecisionChart: React.FC<{
             timestamp: new Date(m.created_at || Date.now()),
           };
         });
+        scrollModeRef.current = "top";
         setMessages(hydrated);
         return;
       }
@@ -1103,6 +1165,24 @@ const DecisionChart: React.FC<{
         setMessages([]);
       }
     }
+  };
+
+  useEffect(() => {
+    if (!navigatedItemId) return;
+    const targetId = navigatedItemId;
+    openConversationById(targetId);
+    onClearNavigatedItem?.();
+  }, [navigatedItemId]);
+
+  useEffect(() => {
+    if (!openHistoryTrigger) return;
+    setShowQuestionLibraryModal(false);
+    loadConversations();
+    setShowPreviousChatsModal(true);
+  }, [openHistoryTrigger]);
+
+  const handleSelectSession = async (session: ChatSession) => {
+    await openConversationById(session.id);
   };
 
   const handleDeleteSession = async (sessionId: string) => {
@@ -1152,7 +1232,7 @@ const DecisionChart: React.FC<{
         
 
         {/* Main Content / Chat Stream Area */}
-        <div className="flex-1 overflow-y-auto px-4 md:px-8 py-4 flex flex-col">
+        <div ref={chatScrollRef} className="flex-1 overflow-y-auto px-4 md:px-8 py-4 flex flex-col">
           {messages.length === 0 ? (
             <div className="w-full max-w-[1178px] mx-auto flex flex-col items-center justify-center flex-1 my-auto px-4 py-8">
               <div className="w-full max-w-[680px] flex flex-col items-center justify-center text-center my-auto">
@@ -1416,6 +1496,25 @@ const DecisionChart: React.FC<{
                       </div>
                     )}
 
+                    {/* charts drawn by the backend from stored 10-K numbers: under the answer text */}
+                    {msg.role === "model" && !msg.isStreaming && !msg.report &&
+                      (msg.details?.charts || [])
+                        .filter((c) => typeof c.image === "string" && c.image.startsWith("data:image/png;base64,"))
+                        .map((c, cIdx) => (
+                          <div key={`chart-${msg.id}-${cIdx}`} className="mt-3 pt-3 border-t border-zinc-200/60">
+                            <img
+                              src={c.image as string}
+                              alt={c.title || "Chart"}
+                              className="w-full max-w-[640px] h-auto"
+                            />
+                            {c.sources && c.sources.length > 0 && (
+                              <div className="mt-1 text-[10.5px] text-zinc-400">
+                                Source: SEC 10-K filings {c.sources.map((n) => `[${n}]`).join(" ")}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+
                     {msg.linkInfo && (
                       <div className="mt-3.5 pt-3 border-t border-zinc-200/80 flex items-center justify-end">
                         <button
@@ -1515,14 +1614,31 @@ const DecisionChart: React.FC<{
                         <div className="flex flex-col divide-y divide-zinc-100 border border-zinc-200/70 rounded-[6px] bg-white">
                           {msg.details.sources.map((src, sIdx) => {
                             const mod = src.module || "";
-                            const tab = MODULE_TO_TAB[mod] || MODULE_TO_TAB[mod.toLowerCase()];
+                            const modName = src.module_name || "";
+                            const tab =
+                              MODULE_TO_TAB[mod] ||
+                              MODULE_TO_TAB[mod.toLowerCase()] ||
+                              MODULE_TO_TAB[modName] ||
+                              MODULE_TO_TAB[modName.toLowerCase()];
                             const canOpen =
-                              src.module === "custom"
+                              src.module === "sec"
+                                ? Boolean(secLinkOf(src))
+                                : src.module === "custom"
                                 ? Boolean(src.document?.can_open)
                                 : Boolean(tab && onTabChange && src.signal_id);
                             const badge = (src.module_name || (tab ? tab.tabLabel : mod)).toUpperCase();
+                            const isSustainability =
+                              mod.toLowerCase() === "sustainability" ||
+                              modName.toLowerCase().includes("sustainability");
+                            const badgeColorClass = mod === "sec"
+                              ? "bg-amber-50 border-amber-200/80 text-amber-800"
+                              : isSustainability
+                              ? "bg-emerald-50/80 border-emerald-200 text-emerald-700"
+                              : "bg-zinc-100 border-zinc-200 text-zinc-500";
                             const buttonTitle = !canOpen
                               ? undefined
+                              : src.module === "sec"
+                              ? "Open the 10-K on sec.gov"
                               : src.module === "custom"
                               ? `Open ${src.document?.kind_label}`
                               : tab
@@ -1530,7 +1646,7 @@ const DecisionChart: React.FC<{
                               : undefined;
                             return (
                               <button
-                                key={src.signal_id || src.document?.source_id || src.n || sIdx}
+                                key={`ks-${src.n}-${sIdx}`}
                                 type="button"
                                 onClick={() => handleSourceOpen(src)}
                                 disabled={!canOpen}
@@ -1542,7 +1658,7 @@ const DecisionChart: React.FC<{
                                 <span className="font-mono text-[10.5px] font-semibold text-[#2d39d2] shrink-0 w-[22px]">
                                   [{src.n}]
                                 </span>
-                                <span className="shrink-0 w-[132px] truncate rounded-[3px] bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-zinc-500 text-center">
+                                <span className={`shrink-0 w-[132px] truncate rounded-[3px] border px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-center ${badgeColorClass}`}>
                                   {badge}
                                 </span>
                                 <span className="flex-1 min-w-0">
@@ -1576,14 +1692,31 @@ const DecisionChart: React.FC<{
                               <div className="mt-1.5 flex flex-col divide-y divide-zinc-100 border border-zinc-200/70 rounded-[6px] bg-white">
                                 {msg.details.other_sources.map((src, oIdx) => {
                                   const mod = src.module || "";
-                                  const tab = MODULE_TO_TAB[mod] || MODULE_TO_TAB[mod.toLowerCase()];
+                                  const modName = src.module_name || "";
+                                  const tab =
+                                    MODULE_TO_TAB[mod] ||
+                                    MODULE_TO_TAB[mod.toLowerCase()] ||
+                                    MODULE_TO_TAB[modName] ||
+                                    MODULE_TO_TAB[modName.toLowerCase()];
                                   const canOpen =
-                                    src.module === "custom"
+                                    src.module === "sec"
+                                      ? Boolean(secLinkOf(src))
+                                      : src.module === "custom"
                                       ? Boolean(src.document?.can_open)
                                       : Boolean(tab && onTabChange && src.signal_id);
                                   const badge = (src.module_name || (tab ? tab.tabLabel : mod)).toUpperCase();
+                                  const isSustainability =
+                                    mod.toLowerCase() === "sustainability" ||
+                                    modName.toLowerCase().includes("sustainability");
+                                  const badgeColorClass = mod === "sec"
+                                    ? "bg-amber-50 border-amber-200/80 text-amber-800"
+                                    : isSustainability
+                                    ? "bg-emerald-50/80 border-emerald-200 text-emerald-700"
+                                    : "bg-zinc-100 border-zinc-200 text-zinc-500";
                                   const buttonTitle = !canOpen
                                     ? undefined
+                                    : src.module === "sec"
+                                    ? "Open the 10-K on sec.gov"
                                     : src.module === "custom"
                                     ? `Open ${src.document?.kind_label}`
                                     : tab
@@ -1591,7 +1724,7 @@ const DecisionChart: React.FC<{
                                     : undefined;
                                   return (
                                     <button
-                                      key={src.signal_id || src.document?.source_id || src.n || oIdx}
+                                      key={`os-${src.n}-${oIdx}`}
                                       type="button"
                                       onClick={() => handleSourceOpen(src)}
                                       disabled={!canOpen}
@@ -1600,7 +1733,7 @@ const DecisionChart: React.FC<{
                                         canOpen ? "hover:bg-zinc-50 cursor-pointer group" : "cursor-default"
                                       }`}
                                     >
-                                      <span className="shrink-0 w-[132px] truncate rounded-[3px] bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-zinc-500 text-center">
+                                      <span className={`shrink-0 w-[132px] truncate rounded-[3px] border px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-center ${badgeColorClass}`}>
                                         {badge}
                                       </span>
                                       <span className="flex-1 min-w-0">

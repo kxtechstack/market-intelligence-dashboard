@@ -10,18 +10,17 @@ import {
   Info,
   CornerDownRight
 } from "lucide-react";
-import { API_URL } from "../constants";
+import { API_URL, SUSTAINABILITY_MODULE_ID } from "../constants";
 import { supabase } from "../lib/supabase";
 import NoteModal from "./NoteModal";
-
-// The Sustainability module id in Supabase (admin.modules)
-const SUSTAINABILITY_MODULE_ID = "ab5dc719-9d19-4e17-af80-5f7179d4e827";
 
 interface SustainabilityIntelligencePaneProps {
   onReturn?: () => void;
   clientId?: string;
   industry?: string;
   userId?: string;
+  navigatedItemId?: string | null;
+  onClearNavigatedItem?: () => void;
   onSwitchToDecisionIntelligence?: (query: string, tab: string, label: string, returnLabel: string) => void;
 }
 
@@ -103,6 +102,8 @@ const parseBusinessImpact = (value: unknown): string[] => {
 export default function SustainabilityIntelligencePane({
   clientId,
   userId,
+  navigatedItemId,
+  onClearNavigatedItem,
   onSwitchToDecisionIntelligence
 }: SustainabilityIntelligencePaneProps) {
   const [signals, setSignals] = useState<SustainabilitySignal[]>([]);
@@ -383,6 +384,26 @@ export default function SustainabilityIntelligencePane({
       return { ...prev, [dateGroup]: !current };
     });
   };
+
+  useEffect(() => {
+    if (!navigatedItemId || isLoading) return;
+    const target = signals.find((s) => s.id === navigatedItemId);
+    if (target) {
+      clearFilters();
+      const dateKey = formatDateToHeader(target.source_published_date);
+      setExpandedDates((prev) => ({ ...prev, [dateKey]: true }));
+      setSelectedSignal(target);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          document.getElementById(`sustainability-card-${target.id}`)?.scrollIntoView({
+            behavior: "smooth",
+            block: "center",
+          });
+        });
+      });
+    }
+    onClearNavigatedItem?.();
+  }, [navigatedItemId, isLoading, signals]);
 
   const getAlertImpactScore = (impact: string): number => {
     const imp = (impact || "").toLowerCase();
