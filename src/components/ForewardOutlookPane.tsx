@@ -12,6 +12,7 @@ interface ForewardOutlookPaneProps {
   clientId: string;
   industry: string;
   userId: string;
+  clientName?: string;
   navigatedItemId?: string | null;
   onClearNavigatedItem?: () => void;
   onSwitchToDecisionIntelligence?: (query: string, tab: string, label: string, returnLabel: string) => void;
@@ -951,6 +952,7 @@ export default function ForewardOutlookPane({
   clientId,
   industry,
   userId,
+  clientName,
   navigatedItemId,
   onClearNavigatedItem,
   onSwitchToDecisionIntelligence
@@ -959,6 +961,33 @@ export default function ForewardOutlookPane({
   const [snapshotLoading, setSnapshotLoading] = useState(true);
   const [enabledSubmodules, setEnabledSubmodules] = useState<Map<string, string>>(new Map());
   const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
+
+  const [resolvedClientName, setResolvedClientName] = useState(clientName || "");
+  useEffect(() => {
+    if (clientName) {
+      setResolvedClientName(clientName);
+      return;
+    }
+    if (!resolvedClientName && clientId) {
+      supabase.from("clients").select("company_name").eq("id", clientId).maybeSingle().then(({ data }) => {
+        if (data?.company_name) setResolvedClientName(data.company_name);
+      });
+    }
+  }, [clientName, clientId]);
+  const displayClientName = resolvedClientName || clientName || "our business";
+
+  const formatSimilarDate = (d?: string) => {
+    if (!d) return "";
+    try {
+      const parsed = new Date(d);
+      if (!isNaN(parsed.getTime())) {
+        return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+      }
+      return d;
+    } catch {
+      return d;
+    }
+  };
 
   useEffect(() => {
     async function loadEnabledSubmodules() {
@@ -1366,21 +1395,92 @@ const [sectorRanges, setSectorRanges] = useState<Record<string, { start: number,
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
   // Similar Prospects states
-  const [similarFutureProspects, setSimilarFutureProspects] = useState<any[]>([]);
+  const [similarFutureProspects, setSimilarFutureProspects] = useState<{ id: string; open_id: string; title: string; date?: string; score?: number }[]>([]);
   const [isFetchingSimilar, setIsFetchingSimilar] = useState(false);
+  const [cardQuestions, setCardQuestions] = useState<string[]>([]);
 
   useEffect(() => {
-    if (!selectedTrendId || trends.length === 0) return;
-    
-    setIsFetchingSimilar(true);
-    const trend = trends.find(t => t.id === selectedTrendId);
-    if (trend && (trend as any).similar_trends) {
-      setSimilarFutureProspects((trend as any).similar_trends);
-    } else {
+    if (!selectedTrendId) {
       setSimilarFutureProspects([]);
+      setCardQuestions([]);
+      return;
     }
-    setIsFetchingSimilar(false);
-  }, [selectedTrendId, trends]);
+    
+    setCardQuestions([]);
+    let cancelled = false;
+    async function fetchSimilar() {
+      setIsFetchingSimilar(true);
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        const res = await fetch(`${API_URL}/similar-items/outlook/${encodeURIComponent(selectedTrendId)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          if (!cancelled) setSimilarFutureProspects([]);
+          return;
+        }
+        const data = await res.json();
+        if (!cancelled) {
+          if (data && Array.isArray(data.similar)) {
+            setSimilarFutureProspects(data.similar);
+          } else {
+            setSimilarFutureProspects([]);
+          }
+        }
+      } catch (err) {
+        console.warn("Unable to fetch similar future prospects:", err);
+        if (!cancelled) setSimilarFutureProspects([]);
+      } finally {
+        if (!cancelled) setIsFetchingSimilar(false);
+      }
+    }
+
+    async function fetchQuestions() {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        const res = await fetch(`${API_URL}/card-questions/outlook/${encodeURIComponent(selectedTrendId)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          if (!cancelled) setCardQuestions([]);
+          return;
+        }
+        const data = await res.json();
+        if (!cancelled) {
+          if (data && Array.isArray(data.questions)) {
+            setCardQuestions(data.questions);
+          } else {
+            setCardQuestions([]);
+          }
+        }
+      } catch (err) {
+        console.warn("Error fetching card questions:", err);
+        if (!cancelled) setCardQuestions([]);
+      }
+    }
+
+    fetchSimilar();
+    fetchQuestions();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedTrendId]);
+
+  const handleOpenSimilar = (openId: string) => {
+    if (!openId) return;
+    const inFiltered = filteredTrends.some(t => t.id === openId);
+    if (!inFiltered) {
+      setSearchQuery("");
+      setStartDateStr(defaultStartDate);
+      setEndDateStr(defaultEndDate);
+      sessionStorage.removeItem("foreward_outlook_start_date");
+      sessionStorage.removeItem("foreward_outlook_end_date");
+    }
+    setSelectedTrendId(openId);
+    setActiveTab("insights");
+  };
 
   // Bookmarks states (Supabase backed)
   const [isBookmarked, setIsBookmarked] = useState<Record<string, boolean>>({});
@@ -2323,82 +2423,59 @@ const [sectorRanges, setSectorRanges] = useState<Record<string, { start: number,
               </div>
 
               {/* Similar Future Prospects section */}
-              <div className="flex flex-col gap-1.5 mt-4 select-text">
-                <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
-                  Similar Future Prospects
-                </h3>
-                <div className="flex flex-col gap-1.5 ml-1">
-                  {isFetchingSimilar ? (
-                    <div className="text-[12px] text-zinc-500 animate-pulse py-1 font-sans">
-                      Fetching similar prospects...
-                    </div>
-                  ) : similarFutureProspects.length > 0 ? (
-                    similarFutureProspects.map((prospect: any, idx) => (
+              {similarFutureProspects.length > 0 && (
+                <div className="flex flex-col gap-1.5 mt-4 select-text">
+                  <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
+                    Similar Future Prospects
+                  </h3>
+                  <div className="flex flex-col gap-1.5 ml-1">
+                    {similarFutureProspects.map((prospect, idx) => (
+                      <div className="flex items-start gap-2 py-0.5 text-[12px]" key={prospect.id || prospect.open_id || idx}>
+                        <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
+                        <button
+                          type="button"
+                          onClick={() => handleOpenSimilar(prospect.open_id || prospect.id)}
+                          className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px] inline-flex items-baseline flex-wrap gap-x-1.5"
+                        >
+                          <span>{prospect.title}</span>
+                          {prospect.date && (
+                            <span className="text-[11px] text-zinc-400 font-sans font-normal shrink-0">
+                              ({formatSimilarDate(prospect.date)})
+                            </span>
+                          )}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Explore Decision Intelligence section */}
+              {cardQuestions.length > 0 && (
+                <div className="flex flex-col gap-1.5 mt-4 select-text">
+                  <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
+                    Explore Decision Intelligence
+                  </h3>
+                  <div className="flex flex-col gap-1.5 ml-1">
+                    {cardQuestions.map((q, idx) => (
                       <div className="flex items-start gap-2 py-0.5 text-[12px]" key={idx}>
                         <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
                         <button
+                          type="button"
                           onClick={() => {
-                            if (prospect.trend_id || prospect.id) {
-                              setSelectedTrendId(prospect.trend_id || prospect.id);
-                              setActiveTab("insights");
+                            if (onSwitchToDecisionIntelligence) {
+                              onSwitchToDecisionIntelligence(q, "foreward_outlook", "Forward Outlook", "Forward Outlook");
                             }
                           }}
                           className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
                         >
-                          {prospect.name || prospect.title}
+                          {q}
                         </button>
                       </div>
-                    ))
-                  ) : (
-                    <div className="text-[12px] text-zinc-400 py-1 font-sans">
-                      No similar prospects found
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Explore Decision Intelligence section */}
-              <div className="flex flex-col gap-1.5 mt-4 select-text">
-                <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
-                  Explore Decision Intelligence
-                </h3>
-                <div className="flex flex-col gap-1.5 ml-1">
-                  <div className="flex items-start gap-2 py-0.5 text-[12px]">
-                    <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
-                    <button
-                      onClick={() => {
-                        const query = `What is the regulatory and market feasibility of ${selectedTrend.title}?`;
-                        if (onSwitchToDecisionIntelligence) {
-                          onSwitchToDecisionIntelligence(query, "foreward_outlook", "Future Outlook", "Future Outlook");
-                        } else {
-                          setActiveTab("ask_marketgenie");
-                          handleChatSend(query);
-                        }
-                      }}
-                      className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
-                    >
-                      Evaluate regulatory and market feasibility
-                    </button>
-                  </div>
-                  <div className="flex items-start gap-2 py-0.5 text-[12px]">
-                    <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
-                    <button
-                      onClick={() => {
-                        const query = `Provide case studies of ${selectedTrend.title} implementations.`;
-                        if (onSwitchToDecisionIntelligence) {
-                          onSwitchToDecisionIntelligence(query, "foreward_outlook", "Future Outlook", "Future Outlook");
-                        } else {
-                          setActiveTab("ask_marketgenie");
-                          handleChatSend(query);
-                        }
-                      }}
-                      className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
-                    >
-                      Show corporate case studies & examples
-                    </button>
+                    ))}
                   </div>
                 </div>
-              </div>
+              )}
 
             </div>
         ) : null}

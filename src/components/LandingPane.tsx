@@ -68,6 +68,8 @@ import ReportView from "./ReportView";
 import { API_URL, MARKET_DYNAMICS_MODULE_ID, POLICY_RISK_MODULE_ID, FORWARD_OUTLOOK_MODULE_ID, SUSTAINABILITY_MODULE_ID } from "../constants";
 import { supabase } from "../lib/supabase";
 
+const COMPETITIVE_INTELLIGENCE_MODULE_ID = "5e953748-931d-4212-99e9-08c9a050cfef";
+
 interface ChatSession {
   id: string;
   title: string;
@@ -173,6 +175,13 @@ const getSourceBadge = (moduleName: string) => {
       icon: Leaf,
     };
   }
+  if (moduleName.includes("Competitive")) {
+    return {
+      bg: "bg-amber-50/80 border-amber-200 text-amber-700",
+      dot: "bg-amber-500",
+      icon: Target,
+    };
+  }
   return {
     bg: "bg-blue-50/80 border-blue-200 text-blue-700",
     dot: "bg-blue-500",
@@ -263,6 +272,10 @@ const BRIEFING_MODULES = [
   {
     id: SUSTAINABILITY_MODULE_ID,
     name: "Sustainability Intelligence",
+  },
+  {
+    id: COMPETITIVE_INTELLIGENCE_MODULE_ID,
+    name: "Competitive Intelligence",
   },
 ];
 
@@ -721,6 +734,8 @@ export default function LandingPane({
       onTabChange("foreward_outlook", signal.id);
     } else if (moduleId === SUSTAINABILITY_MODULE_ID) {
       onTabChange("sustainability_intelligence", signal.id);
+    } else if (moduleId === COMPETITIVE_INTELLIGENCE_MODULE_ID) {
+      onTabChange("competitive_radar", signal.id);
     }
   };
 

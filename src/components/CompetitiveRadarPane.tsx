@@ -1,12 +1,14 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { Filter, Search, ChevronDown, ChevronUp, ArrowUp, ArrowDown, ArrowRight, X, Bookmark, Share2, Square, CornerDownRight, FileText } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { API_URL } from "../constants";
 import NoteModal from "./NoteModal";
 
 interface CompetitiveRadarPaneProps {
   onReturn?: () => void;
   onSwitchToDecisionIntelligence?: (query: string, tab: string, label: string, returnLabel: string) => void;
   clientId?: string;
+  clientName?: string;
   navigatedItemId?: string | null;
   onClearNavigatedItem?: () => void;
 }
@@ -345,12 +347,39 @@ const formatSignalDate = (dateStr: string) => {
   return dateStr.replace(/,\s*\d{4}/, "").trim();
 };
 
-export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntelligence, clientId, navigatedItemId, onClearNavigatedItem }: CompetitiveRadarPaneProps) {
+export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntelligence, clientId, clientName, navigatedItemId, onClearNavigatedItem }: CompetitiveRadarPaneProps) {
   const [activeTab, setActiveTab] = useState<string>("Overview");
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedTimeframe, setSelectedTimeframe] = useState<string>("All time");
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>("All");
+
+  const [resolvedClientName, setResolvedClientName] = useState(clientName || "");
+  useEffect(() => {
+    if (clientName) {
+      setResolvedClientName(clientName);
+      return;
+    }
+    if (!resolvedClientName && clientId) {
+      supabase.from("clients").select("company_name").eq("id", clientId).maybeSingle().then(({ data }) => {
+        if (data?.company_name) setResolvedClientName(data.company_name);
+      });
+    }
+  }, [clientName, clientId]);
+  const displayClientName = resolvedClientName || clientName || "our business";
+
+  const formatSimilarDate = (d?: string) => {
+    if (!d) return "";
+    try {
+      const parsed = new Date(d);
+      if (!isNaN(parsed.getTime())) {
+        return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+      }
+      return d;
+    } catch {
+      return d;
+    }
+  };
 
   const effectiveClientId = clientId || null;
 
@@ -910,13 +939,101 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
     return sortCategoriesWithTotals(categoriesPresent);
   }, [liveChangesByCategory, activityTypeTotals]);
 
-  // Similar Market Movements: up to 3 OTHER cards from the same data with the same card.category (newest first)
-  const similarLiveCards = useMemo(() => {
-    if (!selectedLiveCard) return [];
-    return liveChanges
-      .filter((c) => c.category === selectedLiveCard.category && c.id !== selectedLiveCard.id)
-      .slice(0, 3);
-  }, [selectedLiveCard, liveChanges]);
+  const [similarMovements, setSimilarMovements] = useState<{ id: string; open_id: string; title: string; date?: string; score?: number }[]>([]);
+  const [isFetchingSimilar, setIsFetchingSimilar] = useState(false);
+  const [cardQuestions, setCardQuestions] = useState<string[]>([]);
+
+  useEffect(() => {
+    const cardId = selectedLiveCard?.id;
+    if (!cardId) {
+      setSimilarMovements([]);
+      setCardQuestions([]);
+      return;
+    }
+
+    setCardQuestions([]);
+    let cancelled = false;
+    async function fetchSimilar() {
+      setIsFetchingSimilar(true);
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        const res = await fetch(`${API_URL}/similar-items/competitor/${encodeURIComponent(cardId)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          if (!cancelled) setSimilarMovements([]);
+          return;
+        }
+        const data = await res.json();
+        if (!cancelled) {
+          if (data && Array.isArray(data.similar)) {
+            setSimilarMovements(data.similar);
+          } else {
+            setSimilarMovements([]);
+          }
+        }
+      } catch (err) {
+        console.warn("Unable to fetch similar competitor movements:", err);
+        if (!cancelled) setSimilarMovements([]);
+      } finally {
+        if (!cancelled) setIsFetchingSimilar(false);
+      }
+    }
+
+    async function fetchQuestions() {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        const res = await fetch(`${API_URL}/card-questions/competitor/${encodeURIComponent(cardId)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          if (!cancelled) setCardQuestions([]);
+          return;
+        }
+        const data = await res.json();
+        if (!cancelled) {
+          if (data && Array.isArray(data.questions)) {
+            setCardQuestions(data.questions);
+          } else {
+            setCardQuestions([]);
+          }
+        }
+      } catch (err) {
+        console.warn("Error fetching card questions:", err);
+        if (!cancelled) setCardQuestions([]);
+      }
+    }
+
+    fetchSimilar();
+    fetchQuestions();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedLiveCard?.id]);
+
+  const handleOpenSimilar = async (openId: string) => {
+    if (!openId) return;
+    let target = filteredLiveChanges.find((c) => c.id === openId);
+    if (!target) {
+      setSelectedCategoryFilter("All");
+      setSelectedTimeframe("All time");
+      setSearchQuery("");
+      target = liveChanges.find((c) => c.id === openId);
+    }
+    if (!target) {
+      const { data } = await supabase.from("competitor_changes_live").select("*").eq("id", openId).maybeSingle();
+      if (data) {
+        target = data as LiveCompetitorChange;
+      }
+    }
+    if (target) {
+      setSelectedLiveCard(target);
+      setSelectedSignalId(null);
+      setExpandedQuotesSignalIds({});
+    }
+  };
 
   // Signals behind currently selected card (loaded on demand for selectedLiveCard)
   const activeCardSignals = cardSignals;
@@ -1799,25 +1916,27 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
                 )}
               </div>
 
-              {/* Similar Market Movements section (up to 3 OTHER cards from same data with same category; hidden if none) */}
-              {similarLiveCards.length > 0 && (
+              {/* Similar Market Movements section */}
+              {similarMovements.length > 0 && (
                 <div className="flex flex-col gap-1.5 mt-4 select-text">
                   <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
                     Similar Market Movements
                   </h3>
                   <div className="flex flex-col gap-1.5 ml-1">
-                    {similarLiveCards.map((prospect) => (
-                      <div className="flex items-start gap-2 py-0.5 text-[12px]" key={prospect.id}>
+                    {similarMovements.map((prospect, idx) => (
+                      <div className="flex items-start gap-2 py-0.5 text-[12px]" key={prospect.id || prospect.open_id || idx}>
                         <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
                         <button
-                          onClick={() => {
-                            setSelectedLiveCard(prospect);
-                            setSelectedSignalId(null);
-                            setExpandedQuotesSignalIds({});
-                          }}
-                          className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
+                          type="button"
+                          onClick={() => handleOpenSimilar(prospect.open_id || prospect.id)}
+                          className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px] inline-flex items-baseline flex-wrap gap-x-1.5"
                         >
-                          {prospect.signal_title}
+                          <span>{prospect.title}</span>
+                          {prospect.date && (
+                            <span className="text-[11px] text-zinc-400 font-sans font-normal shrink-0">
+                              ({formatSimilarDate(prospect.date)})
+                            </span>
+                          )}
                         </button>
                       </div>
                     ))}
@@ -1826,41 +1945,31 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
               )}
 
               {/* Explore Decision Intelligence section */}
-              <div className="flex flex-col gap-1.5 mt-4 select-text">
-                <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
-                  Explore Decision Intelligence
-                </h3>
-                <div className="flex flex-col gap-1.5 ml-1">
-                  <div className="flex items-start gap-2 py-0.5 text-[12px]">
-                    <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
-                    <button
-                      onClick={() => {
-                        const query = "What is the regulatory and market feasibility of " + selectedLiveCard.signal_title + "?";
-                        if (onSwitchToDecisionIntelligence) {
-                          onSwitchToDecisionIntelligence(query, "market_dynamics", "Competitive Intelligence", "Competitive Intelligence");
-                        }
-                      }}
-                      className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
-                    >
-                      Evaluate regulatory and market feasibility
-                    </button>
-                  </div>
-                  <div className="flex items-start gap-2 py-0.5 text-[12px]">
-                    <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
-                    <button
-                      onClick={() => {
-                        const query = "Provide case studies of " + selectedLiveCard.signal_title + " implementations.";
-                        if (onSwitchToDecisionIntelligence) {
-                          onSwitchToDecisionIntelligence(query, "market_dynamics", "Competitive Intelligence", "Competitive Intelligence");
-                        }
-                      }}
-                      className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
-                    >
-                      Show corporate case studies & examples
-                    </button>
+              {cardQuestions.length > 0 && (
+                <div className="flex flex-col gap-1.5 mt-4 select-text">
+                  <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
+                    Explore Decision Intelligence
+                  </h3>
+                  <div className="flex flex-col gap-1.5 ml-1">
+                    {cardQuestions.map((q, idx) => (
+                      <div className="flex items-start gap-2 py-0.5 text-[12px]" key={idx}>
+                        <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (onSwitchToDecisionIntelligence) {
+                              onSwitchToDecisionIntelligence(q, "competitive_radar", "Competitive Intelligence", "Competitive Intelligence");
+                            }
+                          }}
+                          className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
+                        >
+                          {q}
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 </div>
-              </div>
+              )}
 
             </div>
           </div>
@@ -2300,29 +2409,31 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
                   <div className="flex items-start gap-2 py-0.5 text-[12px]">
                     <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
                     <button
+                      type="button"
                       onClick={() => {
-                        const query = `What is the regulatory and market feasibility of ${selectedItem.title}?`;
+                        const query = `What does "${selectedItem.title}" mean for ${displayClientName}?`;
                         if (onSwitchToDecisionIntelligence) {
-                          onSwitchToDecisionIntelligence(query, "market_dynamics", "Competitive Intelligence", "Competitive Intelligence");
+                          onSwitchToDecisionIntelligence(query, "competitive_radar", "Competitive Intelligence", "Competitive Intelligence");
                         }
                       }}
                       className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
                     >
-                      Evaluate regulatory and market feasibility
+                      What does "{selectedItem.title}" mean for {displayClientName}?
                     </button>
                   </div>
                   <div className="flex items-start gap-2 py-0.5 text-[12px]">
                     <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
                     <button
+                      type="button"
                       onClick={() => {
-                        const query = `Provide case studies of ${selectedItem.title} implementations.`;
+                        const query = `What else is happening around "${selectedItem.title}"?`;
                         if (onSwitchToDecisionIntelligence) {
-                          onSwitchToDecisionIntelligence(query, "market_dynamics", "Competitive Intelligence", "Competitive Intelligence");
+                          onSwitchToDecisionIntelligence(query, "competitive_radar", "Competitive Intelligence", "Competitive Intelligence");
                         }
                       }}
                       className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
                     >
-                      Show corporate case studies & examples
+                      What else is happening around "{selectedItem.title}"?
                     </button>
                   </div>
                 </div>

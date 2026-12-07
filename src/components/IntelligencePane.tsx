@@ -37,6 +37,7 @@ interface IntelligencePaneProps {
   clientId: string;
   industry: string;
   userId: string;
+  clientName?: string;
   selectedAlert: AlertItem | null;
   onSelectAlert: (alert: AlertItem) => void;
   navigatedItemId?: string | null;
@@ -48,6 +49,7 @@ export default function IntelligencePane({
   clientId,
   industry,
   userId,
+  clientName,
   selectedAlert, 
   onSelectAlert,
   navigatedItemId,
@@ -76,8 +78,36 @@ export default function IntelligencePane({
   const [lastHiddenAlert, setLastHiddenAlert] = useState<AlertItem | null>(null);
   const [dailyHighlight, setDailyHighlight] = useState<string | null>(null);
   const [highlightDate, setHighlightDate] = useState<string | null>(null);
-  const [externalSimilarArticles, setExternalSimilarArticles] = useState<{ title: string; url: string; signal_id?: string }[]>([]);
+  const [similarMovements, setSimilarMovements] = useState<{ id: string; open_id: string; title: string; date?: string; score?: number }[]>([]);
   const [isFetchingSimilar, setIsFetchingSimilar] = useState(false);
+  const [cardQuestions, setCardQuestions] = useState<string[]>([]);
+
+  const [resolvedClientName, setResolvedClientName] = useState(clientName || "");
+  useEffect(() => {
+    if (clientName) {
+      setResolvedClientName(clientName);
+      return;
+    }
+    if (!resolvedClientName && clientId) {
+      supabase.from("clients").select("company_name").eq("id", clientId).maybeSingle().then(({ data }) => {
+        if (data?.company_name) setResolvedClientName(data.company_name);
+      });
+    }
+  }, [clientName, clientId]);
+  const displayClientName = resolvedClientName || clientName || "our business";
+
+  const formatSimilarDate = (d?: string) => {
+    if (!d) return "";
+    try {
+      const parsed = new Date(d);
+      if (!isNaN(parsed.getTime())) {
+        return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+      }
+      return d;
+    } catch {
+      return d;
+    }
+  };
 
   const [snapshot, setSnapshot] = useState<any>(null);
   const [snapshotLoading, setSnapshotLoading] = useState(true);
@@ -256,94 +286,99 @@ export default function IntelligencePane({
     }
   };
 
-  const fetchSimilarArticles = async (signalId: string) => {
+  useEffect(() => {
+    const signalId = selectedAlert?.id;
     if (!signalId) {
-      setExternalSimilarArticles([]);
+      setSimilarMovements([]);
+      setCardQuestions([]);
       return;
     }
-    setIsFetchingSimilar(true);
-    try {
-      const url = `${API_URL}/similar/${encodeURIComponent(signalId)}`;
-      console.log(`Calling /similar URL: ${url}`);
-      console.log(`Calling /similar Signal ID: ${signalId}`);
-      const response = await fetch(url);
-      
-      if (response.status === 404) {
-        const current = alerts.find(a => a.id === signalId);
-        if (current) {
-          const localSimilar = alerts
-            .filter(a => a.id !== signalId && (a.category === current.category || a.industry === current.industry))
-            .slice(0, 3)
-            .map(a => ({
-              title: a.signal_title,
-              url: a.source_article_url,
-              signal_id: a.id
-            }));
-          setExternalSimilarArticles(localSimilar);
-        } else {
-          setExternalSimilarArticles([]);
-        }
-        return;
-      }
 
-      if (!response.ok) {
-        console.warn(`Fetch similar articles failed for ID: ${signalId}. Status: ${response.status} ${response.statusText}`);
-        throw new Error(`API response not ok (${response.status})`);
-      }
-      
-      const contentType = response.headers.get("content-type");
-      if (!contentType || !contentType.includes("application/json")) {
-        console.warn(`Invalid content type: ${contentType} for ID: ${signalId}`);
-        throw new Error("Response not JSON");
-      }
-
-      const data = await response.json();
-      if (data && data.similar) {
-        setExternalSimilarArticles(data.similar);
-      } else {
-        const current = alerts.find(a => a.id === signalId);
-        if (current) {
-          const localSimilar = alerts
-            .filter(a => a.id !== signalId && (a.category === current.category || a.industry === current.industry))
-            .slice(0, 3)
-            .map(a => ({
-              title: a.signal_title,
-              url: a.source_article_url,
-              signal_id: a.id
-            }));
-          setExternalSimilarArticles(localSimilar);
-        } else {
-          setExternalSimilarArticles([]);
+    setCardQuestions([]);
+    let cancelled = false;
+    async function fetchSimilar() {
+      setIsFetchingSimilar(true);
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        const res = await fetch(`${API_URL}/similar-items/policy/${encodeURIComponent(signalId)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          if (!cancelled) setSimilarMovements([]);
+          return;
         }
+        const data = await res.json();
+        if (!cancelled) {
+          if (data && Array.isArray(data.similar)) {
+            setSimilarMovements(data.similar);
+          } else {
+            setSimilarMovements([]);
+          }
+        }
+      } catch (err) {
+        console.warn("Error fetching similar policy items:", err);
+        if (!cancelled) setSimilarMovements([]);
+      } finally {
+        if (!cancelled) setIsFetchingSimilar(false);
       }
-    } catch (error) {
-      console.warn("Soft handling: Error fetching similar articles, falling back to local matches:", error);
-      const current = alerts.find(a => a.id === signalId);
-      if (current) {
-        const localSimilar = alerts
-          .filter(a => a.id !== signalId && (a.category === current.category || a.industry === current.industry))
-          .slice(0, 3)
-          .map(a => ({
-            title: a.signal_title,
-            url: a.source_article_url,
-            signal_id: a.id
-          }));
-        setExternalSimilarArticles(localSimilar);
-      } else {
-        setExternalSimilarArticles([]);
+    }
+
+    async function fetchQuestions() {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        const res = await fetch(`${API_URL}/card-questions/policy/${encodeURIComponent(signalId)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          if (!cancelled) setCardQuestions([]);
+          return;
+        }
+        const data = await res.json();
+        if (!cancelled) {
+          if (data && Array.isArray(data.questions)) {
+            setCardQuestions(data.questions);
+          } else {
+            setCardQuestions([]);
+          }
+        }
+      } catch (err) {
+        console.warn("Error fetching card questions:", err);
+        if (!cancelled) setCardQuestions([]);
       }
-    } finally {
-      setIsFetchingSimilar(false);
+    }
+
+    fetchSimilar();
+    fetchQuestions();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedAlert?.id]);
+
+  const handleOpenSimilar = async (openId: string) => {
+    if (!openId) return;
+    let target = filteredAlerts.find(a => a.id === openId);
+    if (!target) {
+      setSearchQuery("");
+      setImpactFilter("All");
+      setStartDateStr(defaultStartDate);
+      setEndDateStr(defaultEndDate);
+      setSelectedCategories(["All"]);
+      sessionStorage.removeItem("policy_risk_start_date");
+      sessionStorage.removeItem("policy_risk_end_date");
+      target = alerts.find(a => a.id === openId);
+    }
+    if (!target) {
+      const { data } = await supabase.from("policy_signals").select("*").eq("id", openId).maybeSingle();
+      if (data) {
+        target = data as AlertItem;
+      }
+    }
+    if (target) {
+      onSelectAlert(target);
     }
   };
-
-  useEffect(() => {
-    if (selectedAlert?.id) {
-      fetchSimilarArticles(selectedAlert.id);
-    } else {
-      setExternalSimilarArticles([]);
-    }
-  }, [selectedAlert?.id]);
 
   useEffect(() => {
     fetchBookmarks();
@@ -1677,78 +1712,59 @@ export default function IntelligencePane({
             </div>
 
             {/* Similar Policy & Risk Movements section */}
-            <div className="flex flex-col gap-1.5 mt-4 select-text">
-              <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
-                Similar Policy & Risk Movements
-              </h3>
-              <div className="flex flex-col gap-1.5 ml-1">
-                {isFetchingSimilar ? (
-                  <div className="text-[12px] text-zinc-500 animate-pulse py-1 font-sans">
-                    Fetching similar movements...
-                  </div>
-                ) : externalSimilarArticles.length > 0 ? (
-                  externalSimilarArticles.map((article, idx) => (
+            {similarMovements.length > 0 && (
+              <div className="flex flex-col gap-1.5 mt-4 select-text">
+                <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
+                  Similar Policy & Risk Movements
+                </h3>
+                <div className="flex flex-col gap-1.5 ml-1">
+                  {similarMovements.map((article, idx) => (
+                    <div className="flex items-start gap-2 py-0.5 text-[12px]" key={article.id || article.open_id || idx}>
+                      <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSimilar(article.open_id)}
+                        className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px] inline-flex items-baseline flex-wrap gap-x-1.5"
+                      >
+                        <span>{article.title}</span>
+                        {article.date && (
+                          <span className="text-[11px] text-zinc-400 font-sans font-normal shrink-0">
+                            ({formatSimilarDate(article.date)})
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Explore Decision Intelligence section */}
+            {cardQuestions.length > 0 && (
+              <div className="flex flex-col gap-1.5 mt-4 select-text">
+                <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
+                  Explore Decision Intelligence
+                </h3>
+                <div className="flex flex-col gap-1.5 ml-1">
+                  {cardQuestions.map((q, idx) => (
                     <div className="flex items-start gap-2 py-0.5 text-[12px]" key={idx}>
                       <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
                       <button
+                        type="button"
                         onClick={() => {
-                          if (article.signal_id) {
-                            const alertToSelect = alerts.find(a => a.id === article.signal_id);
-                            if (alertToSelect) {
-                              onSelectAlert(alertToSelect);
-                            }
+                          if (onSwitchToDecisionIntelligence) {
+                            onSwitchToDecisionIntelligence(q, "policy_risk_monitor", "Policy & Risk Monitor", "Policy & Risk Monitor");
                           }
                         }}
                         className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
                       >
-                        {article.title}
+                        {q}
                       </button>
                     </div>
-                  ))
-                ) : (
-                  <div className="text-[12px] text-zinc-400 py-1 font-sans">
-                    No similar movements found
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Explore Decision Intelligence section */}
-            <div className="flex flex-col gap-1.5 mt-4 select-text">
-              <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
-                Explore Decision Intelligence
-              </h3>
-              <div className="flex flex-col gap-1.5 ml-1">
-                <div className="flex items-start gap-2 py-0.5 text-[12px]">
-                  <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
-                  <button
-                    onClick={() => {
-                      const query = `What are the regulatory implications and compliance risks of ${selectedAlert.signal_title}?`;
-                      if (onSwitchToDecisionIntelligence) {
-                        onSwitchToDecisionIntelligence(query, "policy_risk_monitor", "Policy & Risk Monitor", "Policy & Risk Monitor");
-                      }
-                    }}
-                    className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
-                  >
-                    Evaluate regulatory implications and compliance risks
-                  </button>
-                </div>
-                <div className="flex items-start gap-2 py-0.5 text-[12px]">
-                  <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
-                  <button
-                    onClick={() => {
-                      const query = `Provide case studies of regulatory enforcement related to ${selectedAlert.signal_title}.`;
-                      if (onSwitchToDecisionIntelligence) {
-                        onSwitchToDecisionIntelligence(query, "policy_risk_monitor", "Policy & Risk Monitor", "Policy & Risk Monitor");
-                      }
-                    }}
-                    className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
-                  >
-                    Show regulatory enforcement & precedents
-                  </button>
+                  ))}
                 </div>
               </div>
-            </div>
+            )}
 
           </div>
         )}

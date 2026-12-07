@@ -12,6 +12,7 @@ interface MarketDynamicsPaneProps {
   clientId: string;
   industry: string;
   userId: string;
+  clientName?: string;
   navigatedItemId?: string | null;
   onClearNavigatedItem?: () => void;
   onSetInitialQuery: (query: string) => void;
@@ -439,6 +440,7 @@ export default function MarketDynamicsPane({
   clientId,
   industry,
   userId,
+  clientName,
   navigatedItemId,
   onClearNavigatedItem,
   onSetInitialQuery,
@@ -448,6 +450,33 @@ export default function MarketDynamicsPane({
   const [snapshotLoading, setSnapshotLoading] = useState(true);
   const [enabledSubmodules, setEnabledSubmodules] = useState<Map<string, string>>(new Map());
   const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
+
+  const [resolvedClientName, setResolvedClientName] = useState(clientName || "");
+  useEffect(() => {
+    if (clientName) {
+      setResolvedClientName(clientName);
+      return;
+    }
+    if (!resolvedClientName && clientId) {
+      supabase.from("clients").select("company_name").eq("id", clientId).maybeSingle().then(({ data }) => {
+        if (data?.company_name) setResolvedClientName(data.company_name);
+      });
+    }
+  }, [clientName, clientId]);
+  const displayClientName = resolvedClientName || clientName || "our business";
+
+  const formatSimilarDate = (d?: string) => {
+    if (!d) return "";
+    try {
+      const parsed = new Date(d);
+      if (!isNaN(parsed.getTime())) {
+        return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+      }
+      return d;
+    } catch {
+      return d;
+    }
+  };
 
   useEffect(() => {
     async function loadEnabledSubmodules() {
@@ -1190,33 +1219,96 @@ export default function MarketDynamicsPane({
   const [chatLoading, setChatLoading] = useState(false);
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
-  // Similar Prospects states
-  const [similarFutureProspects, setSimilarFutureProspects] = useState<any[]>([]);
+  // Similar Movements states
+  const [similarFutureProspects, setSimilarFutureProspects] = useState<{ id: string; open_id: string; title: string; date?: string; score?: number }[]>([]);
   const [isFetchingSimilar, setIsFetchingSimilar] = useState(false);
+  const [cardQuestions, setCardQuestions] = useState<string[]>([]);
 
   useEffect(() => {
     if (!selectedInsightId) {
       setSimilarFutureProspects([]);
+      setCardQuestions([]);
       return;
     }
 
-    setIsFetchingSimilar(true);
+    setCardQuestions([]);
+    let cancelled = false;
+    async function fetchSimilar() {
+      setIsFetchingSimilar(true);
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        const res = await fetch(`${API_URL}/similar-items/market/${encodeURIComponent(selectedInsightId)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          if (!cancelled) setSimilarFutureProspects([]);
+          return;
+        }
+        const data = await res.json();
+        if (!cancelled) {
+          if (data && Array.isArray(data.similar)) {
+            setSimilarFutureProspects(data.similar);
+          } else {
+            setSimilarFutureProspects([]);
+          }
+        }
+      } catch (err) {
+        console.warn("Unable to fetch similar market movements:", err);
+        if (!cancelled) setSimilarFutureProspects([]);
+      } finally {
+        if (!cancelled) setIsFetchingSimilar(false);
+      }
+    }
 
-    fetch(`${API_URL}/similar-insight/${selectedInsightId}`)
-      .then(res => res.ok ? res.json() : { similar: [] })
-      .then(data => {
-        const mapped = ((data && data.similar) || []).map((item: any) => ({
-          id: item.insight_id,
-          title: item.title,
-        }));
-        setSimilarFutureProspects(mapped);
-      })
-      .catch(err => {
-        console.warn('Unable to fetch similar market movements:', err);
-        setSimilarFutureProspects([]);
-      })
-      .finally(() => setIsFetchingSimilar(false));
+    async function fetchQuestions() {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        const res = await fetch(`${API_URL}/card-questions/market/${encodeURIComponent(selectedInsightId)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          if (!cancelled) setCardQuestions([]);
+          return;
+        }
+        const data = await res.json();
+        if (!cancelled) {
+          if (data && Array.isArray(data.questions)) {
+            setCardQuestions(data.questions);
+          } else {
+            setCardQuestions([]);
+          }
+        }
+      } catch (err) {
+        console.warn("Error fetching card questions:", err);
+        if (!cancelled) setCardQuestions([]);
+      }
+    }
+
+    fetchSimilar();
+    fetchQuestions();
+    return () => {
+      cancelled = true;
+    };
   }, [selectedInsightId]);
+
+  const handleOpenSimilar = (openId: string) => {
+    if (!openId) return;
+    const inFiltered = filteredMarketInsights.some(mi => mi.id === openId);
+    if (!inFiltered) {
+      setSearchQuery("");
+      setImpactFilter("All");
+      setStartDateStr("");
+      setEndDateStr("");
+      sessionStorage.removeItem("market_dynamics_start_date");
+      sessionStorage.removeItem("market_dynamics_end_date");
+    }
+    setSelectedGridSignal(null);
+    setActiveSignalDetail(null);
+    setSelectedInsightId(openId);
+    setActiveTab("insights");
+  };
 
 
   // Bookmarks states (Supabase backed)
@@ -2285,72 +2377,57 @@ export default function MarketDynamicsPane({
             </div>
 
             {/* Similar Market Movements section */}
-            <div className="flex flex-col gap-1.5 mt-4 select-text">
-              <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
-                Similar Market Movements
-              </h3>
-              <div className="flex flex-col gap-1.5 ml-1">
-                {isFetchingSimilar ? (
-                  <div className="text-[12px] text-zinc-500 animate-pulse py-1 font-sans">
-                    Fetching similar market movements...
-                  </div>
-                ) : similarFutureProspects.length > 0 ? (
-                  similarFutureProspects.map((prospect, idx) => (
+            {similarFutureProspects.length > 0 && (
+              <div className="flex flex-col gap-1.5 mt-4 select-text">
+                <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
+                  Similar Market Movements
+                </h3>
+                <div className="flex flex-col gap-1.5 ml-1">
+                  {similarFutureProspects.map((prospect, idx) => (
+                    <div className="flex items-start gap-2 py-0.5 text-[12px]" key={prospect.id || prospect.open_id || idx}>
+                      <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSimilar(prospect.open_id || prospect.id)}
+                        className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px] inline-flex items-baseline flex-wrap gap-x-1.5"
+                      >
+                        <span>{prospect.title}</span>
+                        {prospect.date && (
+                          <span className="text-[11px] text-zinc-400 font-sans font-normal shrink-0">
+                            ({formatSimilarDate(prospect.date)})
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Explore Decision Intelligence section */}
+            {cardQuestions.length > 0 && (
+              <div className="flex flex-col gap-1.5 mt-4 select-text">
+                <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
+                  Explore Decision Intelligence
+                </h3>
+                <div className="flex flex-col gap-1.5 ml-1">
+                  {cardQuestions.map((q, idx) => (
                     <div className="flex items-start gap-2 py-0.5 text-[12px]" key={idx}>
                       <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
                       <button
+                        type="button"
                         onClick={() => {
-                          setSelectedGridSignal(null);
-                          setActiveSignalDetail(null);
-                          setSelectedInsightId(prospect.id);
-                          setActiveTab("insights");
+                          onSwitchToDecisionIntelligence(q, "market_dynamics", "Market Dynamics", "Market Dynamics");
                         }}
                         className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
                       >
-                        {prospect.title}
+                        {q}
                       </button>
                     </div>
-                  ))
-                ) : (
-                  <div className="text-[12px] text-zinc-400 py-1 font-sans">
-                    No similar market movements found
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Explore Decision Intelligence section */}
-            <div className="flex flex-col gap-1.5 mt-4 select-text">
-              <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
-                Explore Decision Intelligence
-              </h3>
-              <div className="flex flex-col gap-1.5 ml-1">
-                <div className="flex items-start gap-2 py-0.5 text-[12px]">
-                  <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
-                  <button
-                    onClick={() => {
-                      const query = `What is the regulatory and market feasibility of ${renderedTrend.title}?`;
-                      onSwitchToDecisionIntelligence(query, "market_dynamics", "Market Dynamics", "Market Dynamics");
-                    }}
-                    className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
-                  >
-                    Evaluate regulatory and market feasibility
-                  </button>
-                </div>
-                <div className="flex items-start gap-2 py-0.5 text-[12px]">
-                  <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
-                  <button
-                    onClick={() => {
-                      const query = `Provide case studies of ${renderedTrend.title} implementations.`;
-                      onSwitchToDecisionIntelligence(query, "market_dynamics", "Market Dynamics", "Market Dynamics");
-                    }}
-                    className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
-                  >
-                    Show corporate case studies & examples
-                  </button>
+                  ))}
                 </div>
               </div>
-            </div>
+            )}
 
           </div>
         )}

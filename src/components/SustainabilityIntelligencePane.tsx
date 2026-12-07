@@ -19,6 +19,7 @@ interface SustainabilityIntelligencePaneProps {
   clientId?: string;
   industry?: string;
   userId?: string;
+  clientName?: string;
   navigatedItemId?: string | null;
   onClearNavigatedItem?: () => void;
   onSwitchToDecisionIntelligence?: (query: string, tab: string, label: string, returnLabel: string) => void;
@@ -40,9 +41,11 @@ export interface SustainabilitySignal {
 }
 
 interface SimilarItem {
+  id: string;
+  open_id: string;
   title: string;
-  url?: string;
-  signal_id?: string | null;
+  date?: string;
+  score?: number;
 }
 
 const TAGS = [
@@ -102,6 +105,7 @@ const parseBusinessImpact = (value: unknown): string[] => {
 export default function SustainabilityIntelligencePane({
   clientId,
   userId,
+  clientName,
   navigatedItemId,
   onClearNavigatedItem,
   onSwitchToDecisionIntelligence
@@ -109,6 +113,33 @@ export default function SustainabilityIntelligencePane({
   const [signals, setSignals] = useState<SustainabilitySignal[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [resolvedClientName, setResolvedClientName] = useState(clientName || "");
+  useEffect(() => {
+    if (clientName) {
+      setResolvedClientName(clientName);
+      return;
+    }
+    if (!resolvedClientName && clientId) {
+      supabase.from("clients").select("company_name").eq("id", clientId).maybeSingle().then(({ data }) => {
+        if (data?.company_name) setResolvedClientName(data.company_name);
+      });
+    }
+  }, [clientName, clientId]);
+  const displayClientName = resolvedClientName || clientName || "our business";
+
+  const formatSimilarDate = (d?: string) => {
+    if (!d) return "";
+    try {
+      const parsed = new Date(d);
+      if (!isNaN(parsed.getTime())) {
+        return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+      }
+      return d;
+    } catch {
+      return d;
+    }
+  };
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategories, setSelectedCategories] = useState<string[]>(["All"]);
@@ -129,6 +160,7 @@ export default function SustainabilityIntelligencePane({
   // Similar movements for the open signal
   const [similar, setSimilar] = useState<SimilarItem[]>([]);
   const [isFetchingSimilar, setIsFetchingSimilar] = useState(false);
+  const [cardQuestions, setCardQuestions] = useState<string[]>([]);
 
   const detailsViewportRef = useRef<HTMLDivElement>(null);
 
@@ -193,45 +225,106 @@ export default function SustainabilityIntelligencePane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId, userId]);
 
-  // ── Similar movements (same Qdrant search Policy uses) ─────────────────────
+  // ── Similar movements ─────────────────────
   useEffect(() => {
     const signalId = selectedSignal?.id;
     if (!signalId) {
       setSimilar([]);
+      setCardQuestions([]);
       return;
     }
+    setCardQuestions([]);
     let cancelled = false;
-
-    const localFallback = (): SimilarItem[] =>
-      signals
-        .filter((s) => s.id !== signalId && selectedSignal && s.category === selectedSignal.category)
-        .slice(0, 3)
-        .map((s) => ({ title: s.signal_title, url: s.source_article_url, signal_id: s.id }));
 
     async function fetchSimilar() {
       setIsFetchingSimilar(true);
       try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
         const res = await fetch(
-          `${API_URL}/similar/${encodeURIComponent(signalId as string)}?moduleId=${SUSTAINABILITY_MODULE_ID}`
+          `${API_URL}/similar-items/sustainability/${encodeURIComponent(signalId as string)}`,
+          {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          }
         );
-        if (!res.ok) throw new Error(`similar failed (${res.status})`);
+        if (!res.ok) {
+          if (!cancelled) setSimilar([]);
+          return;
+        }
         const data = await res.json();
-        if (cancelled) return;
-        setSimilar(data && Array.isArray(data.similar) && data.similar.length > 0 ? data.similar : localFallback());
+        if (!cancelled) {
+          if (data && Array.isArray(data.similar)) {
+            setSimilar(data.similar);
+          } else {
+            setSimilar([]);
+          }
+        }
       } catch (err) {
-        console.warn("Similar movements: using local matches instead", err);
-        if (!cancelled) setSimilar(localFallback());
+        console.warn("Similar movements error:", err);
+        if (!cancelled) setSimilar([]);
       } finally {
         if (!cancelled) setIsFetchingSimilar(false);
       }
     }
 
+    async function fetchQuestions() {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        const res = await fetch(`${API_URL}/card-questions/sustainability/${encodeURIComponent(signalId as string)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          if (!cancelled) setCardQuestions([]);
+          return;
+        }
+        const data = await res.json();
+        if (!cancelled) {
+          if (data && Array.isArray(data.questions)) {
+            setCardQuestions(data.questions);
+          } else {
+            setCardQuestions([]);
+          }
+        }
+      } catch (err) {
+        console.warn("Error fetching card questions:", err);
+        if (!cancelled) setCardQuestions([]);
+      }
+    }
+
     fetchSimilar();
+    fetchQuestions();
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSignal?.id]);
+
+  const handleOpenSimilar = (openId: string) => {
+    if (!openId) return;
+    let target = filteredSignals.find((s) => s.id === openId);
+    if (!target) {
+      clearFilters();
+      target = signals.find((s) => s.id === openId);
+    }
+    if (!target) {
+      supabase
+        .from("sustainability_signals")
+        .select("*")
+        .eq("id", openId)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data) {
+            const dateKey = formatDateToHeader(data.source_published_date);
+            setExpandedDates((prev) => ({ ...prev, [dateKey]: true }));
+            setSelectedSignal(data as SustainabilitySignal);
+          }
+        });
+      return;
+    }
+    const dateKey = formatDateToHeader(target.source_published_date);
+    setExpandedDates((prev) => ({ ...prev, [dateKey]: true }));
+    setSelectedSignal(target);
+  };
 
   // Scroll the detail pane back to the top when another signal opens
   useEffect(() => {
@@ -968,76 +1061,59 @@ export default function SustainabilityIntelligencePane({
             )}
 
             {/* Similar Sustainability Movements */}
-            <div className="flex flex-col gap-1.5 mt-4 select-text">
-              <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
-                Similar Sustainability Movements
-              </h3>
-              <div className="flex flex-col gap-1.5 ml-1">
-                {isFetchingSimilar ? (
-                  <div className="text-[12px] text-zinc-500 animate-pulse py-1 font-sans">
-                    Fetching similar movements...
-                  </div>
-                ) : similar.length > 0 ? (
-                  similar.map((item, idx) => (
+            {similar.length > 0 && (
+              <div className="flex flex-col gap-1.5 mt-4 select-text">
+                <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
+                  Similar Sustainability Movements
+                </h3>
+                <div className="flex flex-col gap-1.5 ml-1">
+                  {similar.map((item, idx) => (
+                    <div className="flex items-start gap-2 py-0.5 text-[12px]" key={item.id || item.open_id || idx}>
+                      <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSimilar(item.open_id)}
+                        className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px] inline-flex items-baseline flex-wrap gap-x-1.5"
+                      >
+                        <span>{item.title}</span>
+                        {item.date && (
+                          <span className="text-[11px] text-zinc-400 font-sans font-normal shrink-0">
+                            ({formatSimilarDate(item.date)})
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Explore Decision Intelligence section */}
+            {cardQuestions.length > 0 && (
+              <div className="flex flex-col gap-1.5 mt-4 select-text">
+                <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
+                  Explore Decision Intelligence
+                </h3>
+                <div className="flex flex-col gap-1.5 ml-1">
+                  {cardQuestions.map((q, idx) => (
                     <div className="flex items-start gap-2 py-0.5 text-[12px]" key={idx}>
                       <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
                       <button
+                        type="button"
                         onClick={() => {
-                          if (item.signal_id) {
-                            const target = signals.find((s) => s.id === item.signal_id);
-                            if (target) setSelectedSignal(target);
+                          if (onSwitchToDecisionIntelligence) {
+                            onSwitchToDecisionIntelligence(q, "sustainability_intelligence", "Sustainability Intelligence", "Sustainability Intelligence");
                           }
                         }}
                         className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
                       >
-                        {item.title}
+                        {q}
                       </button>
                     </div>
-                  ))
-                ) : (
-                  <div className="text-[12px] text-zinc-400 py-1 font-sans">
-                    No similar movements found
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Explore Decision Intelligence section */}
-            <div className="flex flex-col gap-1.5 mt-4 select-text">
-              <h3 className="text-[12.5px] font-medium tracking-tight text-zinc-900 font-sans select-text">
-                Explore Decision Intelligence
-              </h3>
-              <div className="flex flex-col gap-1.5 ml-1">
-                <div className="flex items-start gap-2 py-0.5 text-[12px]">
-                  <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
-                  <button
-                    onClick={() => {
-                      const query = `What are the sustainability compliance implications and ESG risks of ${selectedSignal.signal_title}?`;
-                      if (onSwitchToDecisionIntelligence) {
-                        onSwitchToDecisionIntelligence(query, "sustainability_intelligence", "Sustainability Intelligence", "Sustainability Intelligence");
-                      }
-                    }}
-                    className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
-                  >
-                    Evaluate sustainability compliance and ESG risks
-                  </button>
-                </div>
-                <div className="flex items-start gap-2 py-0.5 text-[12px]">
-                  <CornerDownRight className="w-3 h-3 text-zinc-400 mt-[3px] shrink-0 select-none" />
-                  <button
-                    onClick={() => {
-                      const query = `Provide industry precedents and sustainability standards for ${selectedSignal.signal_title}.`;
-                      if (onSwitchToDecisionIntelligence) {
-                        onSwitchToDecisionIntelligence(query, "sustainability_intelligence", "Sustainability Intelligence", "Sustainability Intelligence");
-                      }
-                    }}
-                    className="text-left text-zinc-700 hover:text-[#2d39d2] transition-colors leading-normal hover:underline select-text font-normal cursor-pointer font-sans text-[12px]"
-                  >
-                    Show sustainability standards & industry precedents
-                  </button>
+                  ))}
                 </div>
               </div>
-            </div>
+            )}
 
           </div>
         </div>

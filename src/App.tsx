@@ -1494,6 +1494,7 @@ export default function App() {
             clientId={clientId || ""}
             industry={industry || ""}
             userId={userId || ""}
+            clientName={companyName}
             selectedAlert={selectedAlert}
             onSelectAlert={(alert) => setSelectedAlert(alert)}
             navigatedItemId={navigatedItemId}
@@ -1512,6 +1513,7 @@ export default function App() {
             clientId={clientId || ""}
             industry={industry || ""}
             userId={userId || ""}
+            clientName={companyName}
             navigatedItemId={navigatedItemId}
             onClearNavigatedItem={() => setNavigatedItemId(null)}
             onSetInitialQuery={(query) => setInitialQuery({query, timestamp: Date.now()})}
@@ -1529,6 +1531,7 @@ export default function App() {
             clientId={clientId || ""}
             industry={industry || ""}
             userId={userId || ""}
+            clientName={companyName}
             navigatedItemId={navigatedItemId}
             onClearNavigatedItem={() => setNavigatedItemId(null)}
             onSwitchToDecisionIntelligence={(query, tab, label, returnLabel) => {
@@ -1546,6 +1549,7 @@ export default function App() {
           <CompetitiveRadarPane 
             onReturn={handleReturn}
             clientId={clientId || undefined}
+            clientName={companyName}
             navigatedItemId={navigatedItemId}
             onClearNavigatedItem={() => setNavigatedItemId(null)}
             onSwitchToDecisionIntelligence={(query, tab, label, returnLabel) => {
@@ -1570,6 +1574,7 @@ export default function App() {
             clientId={clientId || ""}
             industry={industry || ""}
             userId={userId || ""}
+            clientName={companyName}
             navigatedItemId={activeTab === "sustainability_intelligence" ? navigatedItemId : null}
             onClearNavigatedItem={() => setNavigatedItemId(null)}
             onSwitchToDecisionIntelligence={(query, tab, label, returnLabel) => {
