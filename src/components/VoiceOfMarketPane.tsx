@@ -729,7 +729,7 @@ export default function VoiceOfMarketPane({ onReturn, clientId, navigatedItemId,
                               <img 
                                 src={imgUrl} 
                                 alt={file.file_name || "Attachment"} 
-                                className="w-full h-auto object-cover max-h-[480px]"
+                                className="w-full h-auto max-h-[600px] object-contain"
                                 onError={handleLinkExpiredOrError}
                               />
                             </div>
