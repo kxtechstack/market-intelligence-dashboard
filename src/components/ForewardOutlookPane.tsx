@@ -64,729 +64,7 @@ interface ChatMessage {
   sources?: (string | { title: string; url: string })[];
 }
 
-export const RADAR_TRENDS: TrendItem[] = [
-  {
-    id: "hyper-personalization",
-    title: "Hyper-Personalization",
-    sector: "Consumer",
-    term: "Near-Term",
-    r: 135,
-    angle: 168,
-    summary: "Leveraging real-time behavioral data, context tracking, and advanced machine learning models to deliver tailored product offerings, custom loyalty incentives, and adaptive user flows across all digital channels. Early adopters are observing a substantial 15% increase in customer lifetime value alongside significantly higher retention metrics. By constantly adjusting client incentives to live micro-intent signals, the ecosystem ensures a frictionless and deeply localized digital journey for every individual participant.",
-    country: "Global",
-    source_type: "Market Report",
-    source_published_date: "2026-07-12T00:00:00Z",
-    impact_level: "High",
-    business_impact: [
-      "Requires integration of real-time event streaming platforms into core customer portals.",
-      "Requires strict user consent controls to maintain compliance with upcoming regional privacy acts.",
-      "Boosts organic conversion rates by delivering high-relevancy incentives at the exact moment of decision."
-    ],
-    textAnchor: "end",
-    dx: -22,
-    dy: 4,
-    confidence: "High",
-    signalsCount: 15,
-    trendStatus: "Trending up",
-    statValue1: "15 systems integrated",
-    statValue2: "$145M allocated",
-    sparklinePath: "M0 14 L8 10 L16 12 L24 6 L32 8 L40 2",
-    sources: [
-      {
-        id: "hp-s1",
-        source_name: "Stanford AI Lab Research",
-        details: "Behavioral sequence modeling for sub-second personalized incentives.",
-        category: "Research & Development",
-        date: "Jul 10"
-      },
-      {
-        id: "hp-s2",
-        source_name: "OmniChannel Retail Corp",
-        details: "US Patent US9821B: Real-time contextual client recommendation routing.",
-        category: "Patent",
-        date: "Jun 29"
-      },
-      {
-        id: "hp-s3",
-        source_name: "Sequoia Growth Seed",
-        details: "$14.2M Series A funding in PersonifyAI personalization toolkit.",
-        category: "Capital investment",
-        date: "Jun 14"
-      },
-      {
-        id: "hp-s4",
-        source_name: "Dynamic Flow Systems",
-        details: "Production launch of adaptive checkout journeys across 450 endpoints.",
-        category: "Innovation",
-        date: "May 30"
-      }
-    ]
-  },
-  {
-    id: "clean-fragrance",
-    title: "Clean Fragrance",
-    sector: "Consumer",
-    term: "Near-Term",
-    r: 145,
-    angle: 152,
-    summary: "Formulating hypoallergenic, non-toxic, and transparently sourced scent profiles that cater to growing consumer demand for clean wellness and eco-certified ingredients. Formulators are eliminating petrochemical fixatives in favor of green chemistry and ethically harvested botanicals. Consumers actively track batch traceability and allergen disclosures via interactive packaging QR codes.",
-    country: "Global",
-    source_type: "Market Intelligence",
-    source_published_date: "2026-07-14T00:00:00Z",
-    impact_level: "High",
-    business_impact: [
-      "Accelerates transition to bio-based and sustainable fragrance formulations.",
-      "Requires certification verification across entire botanical harvesting chains.",
-      "Attracts premium clean-wellness consumer cohorts with higher margin profiles."
-    ],
-    textAnchor: "end",
-    dx: -22,
-    dy: 4,
-    confidence: "High",
-    signalsCount: 9,
-    trendStatus: "Trending up",
-    statValue1: "9 active formulations",
-    statValue2: "$65M market cap",
-    sparklinePath: "M0 14 L8 10 L16 12 L24 6 L32 8 L40 2",
-    sources: [
-      {
-        id: "cf-s1",
-        source_name: "Clean Beauty Global Forum",
-        details: "Surge in clean fragrance adoption among Gen Z and millennial consumer cohorts.",
-        category: "Research & Development",
-        date: "Jul 14"
-      },
-      {
-        id: "cf-s2",
-        source_name: "Botanical Chemistry Labs",
-        details: "Bio-synthesized fragrance molecules achieving 24-hour scent longevity without petrochemical phthalates.",
-        category: "Innovation",
-        date: "Jun 28"
-      },
-      {
-        id: "cf-s3",
-        source_name: "EcoScent Capital",
-        details: "$18.5M Series A funding for sustainable, traceable aroma supply chains.",
-        category: "Capital investment",
-        date: "Jun 10"
-      }
-    ]
-  },
-  {
-    id: "predictive-churn",
-    title: "Predictive Churn",
-    sector: "Consumer",
-    term: "Mid-Term",
-    r: 215,
-    angle: 156,
-    summary: "Deploying predictive AI models to analyze micro-interaction telemetry, transaction drop-offs, and engagement pauses to accurately flag high-risk friction points before subscriber churn materializes. These automated models trigger preemptive corrective actions such as highly personalized loyalty boosts or specialized support flows. This proactive stance enables brand managers to strategically deploy limited promotional budgets while maintaining stable consumer cohort behaviors.",
-    country: "North America",
-    source_type: "Industry Analysis",
-    source_published_date: "2026-06-28T00:00:00Z",
-    impact_level: "Medium",
-    business_impact: [
-      "Allows loyalty teams to preemptively allocate retention budget to high-value users.",
-      "Reduces aggregate customer acquisition cost by stabilizing the existing subscriber base.",
-      "Demands continuous retraining of model pipelines to reflect evolving seasonal behavior."
-    ],
-    textAnchor: "end",
-    dx: -22,
-    dy: -2,
-    confidence: "Medium",
-    signalsCount: 9,
-    trendStatus: "Stable",
-    statValue1: "9 active channels",
-    statValue2: "$48M total value",
-    sparklinePath: "M0 12 L10 14 L20 10 L30 11 L40 9",
-    sources: [
-      {
-        id: "pc-s1",
-        source_name: "Customer Science Journal",
-        details: "Friction signatures and predictive metrics in non-contractual user spaces.",
-        category: "Research & Development",
-        date: "Jun 22"
-      },
-      {
-        id: "pc-s2",
-        source_name: "Telecom Retention Systems",
-        details: "Patent application for automatic retention benefit routing engines.",
-        category: "Patent",
-        date: "Jun 11"
-      },
-      {
-        id: "pc-s3",
-        source_name: "RetainML Acquisition",
-        details: "$42M private capital buyout of predictive retention SaaS provider.",
-        category: "Capital investment",
-        date: "May 28"
-      }
-    ]
-  },
-  {
-    id: "dynamic-rewards",
-    title: "Dynamic Rewards",
-    sector: "Consumer",
-    term: "Long-Term",
-    r: 295,
-    angle: 148,
-    summary: "Employing algorithmic systems to dynamically adjust reward point values, redemption multipliers, and catalog thresholds in real-time based on current supply chain inventories, seasonal demand spikes, and individual user histories. This elastic pricing model optimizes outstanding points balance sheet liabilities for operators while offering highly relevant offload options to consumers. The dynamic engine creates a responsive incentive layer that shifts dynamically with marketplace velocity.",
-    country: "Global",
-    source_type: "Academic Research",
-    source_published_date: "2026-05-15T00:00:00Z",
-    impact_level: "High",
-    business_impact: [
-      "Optimizes liability and balances outstanding points sheets during peak financial quarters.",
-      "Delivers localized redemption options dynamically to offload slow-moving physical inventories.",
-      "Creates complex predictive models of point inflation that require actuarial validation."
-    ],
-    textAnchor: "end",
-    dx: -22,
-    dy: 4,
-    confidence: "Low",
-    signalsCount: 6,
-    trendStatus: "Emerging",
-    statValue1: "6 test markets",
-    statValue2: "$18M dynamic pool",
-    sparklinePath: "M0 16 L10 13 L20 15 L30 11 L40 8",
-    sources: [
-      {
-        id: "dr-s1",
-        source_name: "Actuarial Science Studies",
-        details: "Dynamic point valuation algorithms and outstanding balance liability models.",
-        category: "Research & Development",
-        date: "Jun 18"
-      },
-      {
-        id: "dr-s2",
-        source_name: "Dynamic Loyalty Ledger",
-        details: "US Patent US99121B: Real-time inventory-driven point conversion shifts.",
-        category: "Patent",
-        date: "May 25"
-      },
-      {
-        id: "dr-s3",
-        source_name: "Loyalty Ventures Seed",
-        details: "$18M backing to deploy elastic point exchange protocols.",
-        category: "Capital investment",
-        date: "May 10"
-      }
-    ]
-  },
-  {
-    id: "api-first",
-    title: "API-First",
-    sector: "Technology",
-    term: "Near-Term",
-    r: 125,
-    angle: 118,
-    summary: "Architecting loyalty and customer experience services as headless, API-first microservices to allow rapid integration across retail websites, mobile apps, and third-party partner portals. This decoupled modular architecture isolates high-traffic presentation layers from stable transactional backends, slashing the release cycles for localized rewards, accelerating merchant partner onboarding, and unlocking multi-channel digital touchpoints without breaking core platform consensus.",
-    country: "European Union",
-    source_type: "Tech Framework",
-    source_published_date: "2026-07-10T00:00:00Z",
-    impact_level: "High",
-    business_impact: [
-      "Enables headless commerce patterns that isolate frontend design from transaction backends.",
-      "Slashes partner onboarding time from months to days through standardized developer sandboxes.",
-      "Demands high-availability API gateways with edge rate-limiting and robust security definitions."
-    ],
-    textAnchor: "end",
-    dx: -22,
-    dy: 4,
-    confidence: "High",
-    signalsCount: 22,
-    trendStatus: "Trending up",
-    statValue1: "22 APIs published",
-    statValue2: "$85M developer spend",
-    sparklinePath: "M0 15 L8 12 L16 14 L24 8 L32 9 L40 3",
-    sources: [
-      {
-        id: "af-s1",
-        source_name: "Headless Architecture Alliance",
-        details: "Decoupled customer state machines and standardized API schemas.",
-        category: "Research & Development",
-        date: "Jul 05"
-      },
-      {
-        id: "af-s2",
-        source_name: "OmniLink Connect",
-        details: "Low-latency microservices bridging brick-and-mortar register transactions.",
-        category: "Innovation",
-        date: "Jun 20"
-      },
-      {
-        id: "af-s3",
-        source_name: "Integration Capital Group",
-        details: "$50M Series B inside API integration and rate limiting gateways.",
-        category: "Capital investment",
-        date: "Jun 02"
-      }
-    ]
-  },
-  {
-    id: "subscription-tiers",
-    title: "Subscription Tiers",
-    sector: "Technology",
-    term: "Mid-Term",
-    r: 205,
-    angle: 132,
-    summary: "Introducing premium, recurring membership structures that sit on top of standard loyalty point layers to provide guaranteed rewards, free priority logistics, and early access to highly anticipated product lines. This model fosters a predictable recurring revenue stream while establishing a highly dedicated tier of top-quartile customer advocates. By prioritizing immediate high-value benefits over long-term point accruals, brands elevate immediate engagement and drive significant wallet share.",
-    country: "Global",
-    source_type: "Whitepaper",
-    source_published_date: "2026-06-14T00:00:00Z",
-    impact_level: "Medium",
-    business_impact: [
-      "Establishes a highly predictable stream of recurring monthly membership revenue.",
-      "Creates a strong premium self-segmentation among the top 10% of high-value consumers.",
-      "Requires coordination of cross-functional inventory channels to fulfill guaranteed priority shipping."
-    ],
-    textAnchor: "end",
-    dx: -22,
-    dy: -2,
-    confidence: "Medium",
-    signalsCount: 11,
-    trendStatus: "Stable",
-    statValue1: "11 programs live",
-    statValue2: "$110M monthly MRR",
-    sparklinePath: "M0 13 L10 11 L20 14 L30 10 L40 7",
-    sources: [
-      {
-        id: "st-s1",
-        source_name: "McKinsey Premium Reports",
-        details: "Consumer behavior shifting from points to direct premium benefits.",
-        category: "Research & Development",
-        date: "Jun 09"
-      },
-      {
-        id: "st-s2",
-        source_name: "Priority Logistics Corp",
-        details: "Patent application for automated queue priority in regional hubs.",
-        category: "Patent",
-        date: "May 14"
-      },
-      {
-        id: "st-s3",
-        source_name: "SubHub Venture Partners",
-        details: "$25M investment in subscription billing orchestrator.",
-        category: "Capital investment",
-        date: "May 02"
-      }
-    ]
-  },
-  {
-    id: "blockchain-web3",
-    title: "Blockchain / Web3",
-    sector: "Technology",
-    term: "Long-Term",
-    r: 295,
-    angle: 124,
-    summary: "Minting tokenized loyalty and reward assets on energy-efficient ledger networks to provide verifiable, interoperable digital collectibles and co-branded partner items with absolute consumer ownership. This open architecture enables secure peer-to-peer exchanges and secondary market trading while maintaining perfect transaction transparency and ledger security. By transitioning loyalty points to decentralized digital assets, brands open up novel avenues for cross-brand collaborations and web3-native communities.",
-    country: "Global",
-    source_type: "Consensus Report",
-    source_published_date: "2026-04-02T00:00:00Z",
-    impact_level: "Low",
-    business_impact: [
-      "Explores new communities of digital-native collectors and Web3 ecosystems.",
-      "Demands careful legal compliance review regarding custody, tax reporting, and secondary trading fees.",
-      "Requires robust smart-contract auditing to protect loyalty points ledger security."
-    ],
-    textAnchor: "start",
-    dx: 22,
-    dy: 4,
-    confidence: "Low",
-    signalsCount: 4,
-    trendStatus: "Emerging",
-    statValue1: "4 pilot ledgers",
-    statValue2: "$2.5M dev grants",
-    sparklinePath: "M0 17 L10 16 L20 18 L30 15 L40 14",
-    sources: [
-      {
-        id: "bw-s1",
-        source_name: "Ethereum Climate Initiative",
-        details: "Analysis of Proof of Stake carbon metrics for multi-brand points ledgers operating on decentralized networks. This research highlights the significant reduction in energy consumption achieved by modern blockchain protocols, making them a viable and sustainable foundation for enterprise-level loyalty programs.",
-        category: "Research & Development",
-        date: "May 11"
-      },
-      {
-        id: "bw-s2",
-        source_name: "Tokenized Rewards Inc",
-        details: "New patent for cross-network sovereign points swapping logic using smart contract bridges. The technology allows users to seamlessly exchange loyalty assets between different brand ecosystems without a central intermediary, empowering consumers with true ownership and liquidity of their reward portfolios.",
-        category: "Patent",
-        date: "Apr 28"
-      },
-      {
-        id: "bw-s3",
-        source_name: "Polkadot Ecosystem Grants",
-        details: "$2M strategic grant focused on building low-fee rewards bridges for interoperable digital assets. This funding supports developers in creating the necessary infrastructure for cross-chain loyalty redemption, fostering a more connected and efficient reward economy across various parachain networks.",
-        category: "Capital investment",
-        date: "Apr 15"
-      }
-    ]
-  },
-  {
-    id: "realtime-points",
-    title: "Real-time Points Engines",
-    sector: "Supply chain",
-    term: "Mid-Term",
-    r: 215,
-    angle: 96,
-    summary: "Implementing globally distributed transactional point-of-sale systems to reconcile, verify, and synchronize loyalty point balances across physical and digital storefronts with sub-second latency. This real-time processing prevents duplicate redemption exploits, increases trust, and triggers immediate post-purchase interactive notifications. Powered by highly resilient database engines, this synchronized state layer supports a seamless and dependable omnichannel customer experience.",
-    country: "Global",
-    source_type: "Systems Architecture",
-    source_published_date: "2026-07-05T00:00:00Z",
-    impact_level: "High",
-    business_impact: [
-      "Prevents double-redemption exploits across mobile and physical retail channels.",
-      "Improves customer trust by instantly displaying point gains in push notifications.",
-      "Demands globally replicated low-latency database nodes like Google Cloud Spanner."
-    ],
-    textAnchor: "start",
-    dx: 22,
-    dy: 4,
-    confidence: "High",
-    signalsCount: 16,
-    trendStatus: "Trending up",
-    statValue1: "16 database instances",
-    statValue2: "$38M node scale",
-    sparklinePath: "M0 15 L10 12 L20 11 L30 6 L40 3",
-    sources: [
-      {
-        id: "rt-s1",
-        source_name: "MIT Distributed Systems",
-        details: "Research on global single-instance state consensus algorithms optimized for distributed checkout registers. This study explores techniques for maintaining strict ACID compliance across thousands of geo-replicated edge nodes, ensuring that loyalty point balances are updated with absolute accuracy in real-time.",
-        category: "Research & Development",
-        date: "Jun 28"
-      },
-      {
-        id: "rt-s2",
-        source_name: "Spanner Sync Engine",
-        details: "Technical deep-dive into millisecond-scale transactional locking protocols specifically designed for live ledger accounts. The implementation leverages atomic clocks for external consistency, allowing for high-throughput concurrent updates to millions of customer wallets without the risk of double-spending or stale data reads.",
-        category: "Innovation",
-        date: "Jun 14"
-      },
-      {
-        id: "rt-s3",
-        source_name: "POS Sync Systems Fund",
-        details: "$30M Series C funding round to scale high-throughput register databases for global retail conglomerates. The investment aims to bridge the gap between physical storefronts and digital loyalty platforms by deploying localized edge compute nodes that can process complex reward logic at the speed of light.",
-        category: "Capital investment",
-        date: "May 22"
-      }
-    ]
-  },
-  {
-    id: "coalition-networks",
-    title: "Coalition Networks",
-    sector: "Supply chain",
-    term: "Long-Term",
-    r: 285,
-    angle: 83,
-    summary: "Building robust, cross-industry reward alliances that let consumers accumulate high-value points at everyday locations—like transit networks, grocery chains, and local services—and redeem them within a shared partner catalogue. This multi-tenant network approach increases the perceived utility and velocity of program points while offering deep insights into cross-category consumer behavior. Complex underlying clearinghouses securely settle inter-partner balances behind the scenes to maintain financial equilibrium.",
-    country: "Asia-Pacific",
-    source_type: "Strategic Review",
-    source_published_date: "2026-05-20T00:00:00Z",
-    impact_level: "Medium",
-    business_impact: [
-      "Dramatically increases the utility and perceived value of loyalty program points.",
-      "Requires complex financial clearinghouses to settle partner-to-partner balance transfers.",
-      "Unlocks massive cross-partner user behavioral datasets for shared marketing campaigns."
-    ],
-    textAnchor: "end",
-    dx: -22,
-    dy: 4,
-    confidence: "Medium",
-    signalsCount: 12,
-    trendStatus: "Stable",
-    statValue1: "12 network nodes",
-    statValue2: "$45M clearing pool",
-    sparklinePath: "M0 13 L10 14 L20 12 L30 9 L40 7",
-    sources: [
-      {
-        id: "cn-s1",
-        source_name: "Harvard Business Case",
-        details: "Inter-industry loyalty networks and consumer friction mitigation.",
-        category: "Research & Development",
-        date: "Jun 01"
-      },
-      {
-        id: "cn-s2",
-        source_name: "Unified Partner catalog",
-        details: "Standardized partner payload schemas for shared rewards catalogs.",
-        category: "Innovation",
-        date: "May 18"
-      },
-      {
-        id: "cn-s3",
-        source_name: "Coalition Capital Group",
-        details: "$45M Seed funding for regional multi-brand settlement clearinghouses.",
-        category: "Capital investment",
-        date: "May 05"
-      }
-    ]
-  },
-  {
-    id: "embedded-fintech",
-    title: "Embedded Fintech",
-    sector: "Product",
-    term: "Near-Term",
-    r: 135,
-    angle: 48,
-    summary: "The platform seamlessly embeds bank-grade financial services directly into the customer loyalty mobile app, creating a unified and frictionless user experience. Customers can access co-branded digital payment cards, make secure transactions, and leverage embedded financial products without leaving the app. Integrated micro-credit checkout lines enable eligible users to finance purchases instantly at the point of sale, improving affordability while encouraging higher spending and repeat engagement. By combining loyalty, payments, and credit within a single digital ecosystem, the platform enhances customer convenience, strengthens brand loyalty, and unlocks new revenue opportunities for both retailers and financial institutions.",
-    country: "Southeast Asia",
-    source_type: "Fintech Analysis",
-    source_published_date: "2026-07-11T00:00:00Z",
-    impact_level: "High",
-    business_impact: [
-      "Increases average order size by providing instant, point-integrated buy-now-pay-later credit.",
-      "Establishes a primary digital wallet presence, keeping transaction data in-house.",
-      "Requires strict licensing, anti-money laundering compliance, and bank partnership overhead."
-    ],
-    textAnchor: "end",
-    dx: -26,
-    dy: 4,
-    confidence: "High",
-    signalsCount: 18,
-    trendStatus: "Trending up",
-    statValue1: "18 rounds tracked",
-    statValue2: "$340M total deployed",
-    sparklinePath: "M 0 16 Q 10 4 20 8 T 40 2",
-    sources: [
-      {
-        id: "ef-s1",
-        source_name: "Trukkr",
-        details: "Series B funding round focused on accelerating freight matching expansion into the GCC market. The capital will be used to enhance real-time logistics tracking and integrate embedded payment solutions for regional carrier networks, driving significant digital transformation in local supply chains.",
-        category: "Capital investment",
-        date: "Jul 08"
-      },
-      {
-        id: "ef-s2",
-        source_name: "Waseel Logistics",
-        details: "Series A investment for a Riyadh-based warehousing SaaS provider. This expansion phase aims to scale their cloud-managed storage infrastructure and implement AI-driven inventory forecasting tools, enabling smaller retailers to access enterprise-grade fulfillment capabilities within the Saudi market.",
-        category: "Capital investment",
-        date: "Jul 03"
-      },
-      {
-        id: "ef-s3",
-        source_name: "Fatura",
-        details: "Bridge funding round aimed at strengthening last-mile delivery operations across the UAE. The funds are earmarked for developing proprietary route optimization algorithms and deploying a fleet of eco-friendly delivery vehicles to meet the surging demand for sub-hour fulfillment in urban centers.",
-        category: "Capital investment",
-        date: "Jun 27"
-      },
-      {
-        id: "ef-s4",
-        source_name: "Adaptive Credit Routing Engine",
-        details: "US Patent US1085A covers real-time checkout credit splitter algorithms designed for high-volume consumer portals. This technology allows for dynamic evaluation of user creditworthiness at the exact moment of purchase, routing transactions through optimal lending partners to maximize approval rates and minimize merchant risk.",
-        category: "Patent",
-        date: "Jun 15"
-      },
-      {
-        id: "ef-s5",
-        source_name: "Fintech Integration Institute",
-        details: "New guidelines for bank-grade API compliance specifically tailored for consumer-facing wallet integrations. These standards ensure robust data encryption, sub-second transaction latency, and seamless interoperability between traditional banking cores and modern loyalty application frameworks.",
-        category: "Research & Development",
-        date: "May 20"
-      }
-    ]
-  },
-  {
-    id: "gamification",
-    title: "Gamification",
-    sector: "Product",
-    term: "Mid-Term",
-    r: 205,
-    angle: 61,
-    summary: "Integrating immersive mini-games, interactive streak trackers, and community leaderboard challenges directly into the shopping journey to turn transactional retail moments into engaging habitual experiences. Consumers are rewarded with micro-incentives, exclusive badges, and social recognitions that keep them returning to the app outside of standard purchasing cycles. This sustained engagement builds powerful psychological ties with the brand and creates prime opportunities for seasonal co-branded campaigns.",
-    country: "Global",
-    source_type: "Product Study",
-    source_published_date: "2026-06-18T00:00:00Z",
-    impact_level: "Medium",
-    business_impact: [
-      "Boosts daily active app usage metrics by shifting focus from transactional to habitual engagement.",
-      "Allows brand partners to sponsor seasonal interactive gameplay challenges.",
-      "Requires continuous content development and narrative updates to keep gameplay engaging."
-    ],
-    textAnchor: "start",
-    dx: 22,
-    dy: 4,
-    confidence: "Medium",
-    signalsCount: 10,
-    trendStatus: "Stable",
-    statValue1: "10 active modules",
-    statValue2: "$12M funding capital",
-    sparklinePath: "M0 14 L10 15 L20 11 L30 12 L40 8",
-    sources: [
-      {
-        id: "gm-s1",
-        source_name: "Game Mechanics Lab",
-        details: "Experimental study on habit loops and user dopamine response triggers inside standard transactional retail portals. The research identifies specific gameplay elements, such as immediate visual feedback and variable reward schedules, that significantly enhance long-term user retention and platform stickiness.",
-        category: "Research & Development",
-        date: "Jun 11"
-      },
-      {
-        id: "gm-s2",
-        source_name: "QuestRewards System",
-        details: "Implementation of a sophisticated streak tracking mechanism for gamified micro-incentives across a multi-tenant partner network. This system allows brands to define custom user missions and seasonal milestones that reward consistent engagement with exclusive digital badges and high-value point multipliers.",
-        category: "Innovation",
-        date: "Jun 02"
-      },
-      {
-        id: "gm-s3",
-        source_name: "EngageMedia Funding",
-        details: "$12M Series A capital injection to fuel the development of next-generation casual mini-game engines for enterprise loyalty platforms. The investment will focus on creating a plug-and-play SDK that allows retailers to easily deploy immersive gameplay experiences without extensive custom coding.",
-        category: "Capital investment",
-        date: "May 18"
-      }
-    ]
-  },
-  {
-    id: "sustainability-rewards",
-    title: "Sustainability Rewards",
-    sector: "Sustainability",
-    term: "Near-Term",
-    r: 140,
-    angle: 16,
-    summary: "Directly rewarding carbon-offset purchases, reusable packaging returns, and local low-emission delivery choices using high-value loyalty points to drive verified eco-conscious customer behavior. This programmatic alignment of customer actions with corporate ESG objectives builds authentic brand affinity and meets demanding regulatory disclosure frameworks. Integrated third-party audit channels automatically log and certify each sustainable action to guarantee environmental integrity.",
-    country: "European Union",
-    source_type: "ESG Framework",
-    source_published_date: "2026-07-09T00:00:00Z",
-    impact_level: "High",
-    business_impact: [
-      "Aligns corporate brand values with positive climate-conscious actions.",
-      "Meets upcoming ESG reporting guidelines and carbon accounting legislation requirements.",
-      "Requires integration with accredited third-party carbon and packaging verification databases."
-    ],
-    textAnchor: "end",
-    dx: -22,
-    dy: 4,
-    confidence: "High",
-    signalsCount: 15,
-    trendStatus: "Trending up",
-    statValue1: "15 accredited partners",
-    statValue2: "$15M green fund",
-    sparklinePath: "M0 15 L10 11 L20 12 L30 6 L40 2",
-    sources: [
-      {
-        id: "sr-s1",
-        source_name: "ESG Retail Advisory Council",
-        details: "Comprehensive framework for measuring circular economic choices directly inside reward transaction tables. This initiative provides retailers with standardized metrics for tracking verified carbon-offset purchases and reusable packaging returns, aligning loyalty program outcomes with global ESG reporting goals.",
-        category: "Research & Development",
-        date: "Jul 02"
-      },
-      {
-        id: "sr-s2",
-        source_name: "Carbon Verification Systems",
-        details: "Successful patent application for automated retail packaging recycling scanners that integrate directly with existing POS systems. The technology uses advanced computer vision to identify and certify the return of reusable containers, instantly crediting the user's loyalty account with sustainable reward points.",
-        category: "Patent",
-        date: "Jun 19"
-      },
-      {
-        id: "sr-s3",
-        source_name: "GreenTech Venture Fund",
-        details: "$15M Series A backing into specialized EcoPoints software integrations for major European grocery chains. The funding round will accelerate the deployment of climate-aligned reward modules that incentivize low-emission delivery choices and verify local sourcing for every item in the shopping cart.",
-        category: "Capital investment",
-        date: "Jun 05"
-      }
-    ]
-  },
-  {
-    id: "experiential-redemption",
-    title: "Experiential Redemption",
-    sector: "Sustainability",
-    term: "Mid-Term",
-    r: 225,
-    angle: 26,
-    summary: "Replacing legacy physical merchandise rewards with curated, low-carbon experiences such as private culinary masterclasses, virtual celebrity meetups, and exclusive ecotourism excursions. This shift dramatically reduces packaging waste and complex global shipping logistics while generating deeply memorable life milestones connected directly to the brand. These emotional loyalty moments foster lifelong brand advocacy that traditional physical catalog items simply cannot replicate.",
-    country: "Global",
-    source_type: "Consumer Survey",
-    source_published_date: "2026-06-05T00:00:00Z",
-    impact_level: "Medium",
-    business_impact: [
-      "Reduces physical fulfillment logistics, shipping emissions, and inventory storage overhead.",
-      "Provides memorable life experiences that build deep emotional affinity with the brand.",
-      "Requires curated partnership contracts with global experience providers and hosts."
-    ],
-    textAnchor: "start",
-    dx: 22,
-    dy: 4,
-    confidence: "Medium",
-    signalsCount: 8,
-    trendStatus: "Stable",
-    statValue1: "8 partner catalogs",
-    statValue2: "$20M venture capital",
-    sparklinePath: "M0 12 L10 13 L20 9 L30 11 L40 7",
-    sources: [
-      {
-        id: "er-s1",
-        source_name: "Millennial Experience Survey",
-        details: "Value perception shift towards non-material rewards and active service portals.",
-        category: "Research & Development",
-        date: "May 29"
-      },
-      {
-        id: "er-s2",
-        source_name: "VIP Virtual Streams",
-        details: "Scaled low-latency interactive virtual event systems for point-based entries.",
-        category: "Innovation",
-        date: "May 12"
-      },
-      {
-        id: "er-s3",
-        source_name: "Experia Partners Corp",
-        details: "$20M Seed round to build localized digital experience databases.",
-        category: "Capital investment",
-        date: "Apr 26"
-      }
-    ]
-  },
-  {
-    id: "superapp-loyalty",
-    title: "Super-App Loyalty",
-    sector: "Sustainability",
-    term: "Long-Term",
-    r: 295,
-    angle: 8,
-    summary: "Consolidating transit fares, local dining rewards, neighborhood volunteering credits, and utility payments into a single, cohesive city-scale digital wallet interface. This expansive ecosystem incentivizes pro-social civic decisions and daily sustainable actions, backed by collaborative public-private funding pools and dynamic municipal grants. The resulting highly utilized lifestyle companion app remains deeply embedded in the consumer's daily logistical routine.",
-    country: "East Asia",
-    source_type: "Future Foresight",
-    source_published_date: "2026-05-11T00:00:00Z",
-    impact_level: "High",
-    business_impact: [
-      "Positions the super-app as a vital daily platform for regional civilian logistics.",
-      "Leverages shared public-private micro-grants to fund eco-action rewards.",
-      "Demands rigorous security, cryptographic identities, and city-scale service integrations."
-    ],
-    textAnchor: "start",
-    dx: 12,
-    dy: 4,
-    confidence: "High",
-    signalsCount: 14,
-    trendStatus: "Trending up",
-    statValue1: "14 urban nodes",
-    statValue2: "$95M sovereign fund",
-    sparklinePath: "M0 16 L10 12 L20 14 L30 8 L40 3",
-    sources: [
-      {
-        id: "sl-s1",
-        source_name: "Future Cities Consortium",
-        details: "Feasibility of localized points exchange systems across municipal transport lines.",
-        category: "Research & Development",
-        date: "Jul 01"
-      },
-      {
-        id: "sl-s2",
-        source_name: "SuperApp Integrator Core",
-        details: "Sovereign decentralized credentials bridging multiple micro-services.",
-        category: "Patent",
-        date: "Jun 18"
-      },
-      {
-        id: "sl-s3",
-        source_name: "Sovereign Smart Cities",
-        details: "$95M multi-state smart city infrastructure and unified ledger backer.",
-        category: "Capital investment",
-        date: "May 29"
-      }
-    ]
-  }
-];
+
 
 const getSnapshotChipClass = (color: string) => {
   switch (color) {
@@ -1165,10 +443,25 @@ const [sectorRanges, setSectorRanges] = useState<Record<string, { start: number,
         if (data && data.length > 0) {
           console.log("Trend item keys:", Object.keys(data[0]));
 
-          // Fetch all trend memberships to count signals per trend correctly on initial load
-          const { data: membershipData } = await supabase
-            .from("trend_membership")
-            .select("trend_id, signal_id, joined_at");
+          // Fetch trend memberships only for this client's loaded trends (in groups of 80)
+          const trendIds = Array.from(new Set(data.map((item: any) => item.trend_id).filter(Boolean)));
+          let membershipData: any[] = [];
+          if (trendIds.length > 0) {
+            const TREND_IDS_PER_READ = 80;
+            const groups: string[][] = [];
+            for (let k = 0; k < trendIds.length; k += TREND_IDS_PER_READ) {
+              groups.push(trendIds.slice(k, k + TREND_IDS_PER_READ));
+            }
+            const parts = await Promise.all(
+              groups.map((ids) =>
+                supabase
+                  .from("trend_membership")
+                  .select("trend_id, signal_id, joined_at")
+                  .in("trend_id", ids)
+              )
+            );
+            membershipData = parts.flatMap((r) => r.data || []);
+          }
 
           const signalCountMap: Record<string, number> = {};
           const newInLastWeekMap: Record<string, number> = {};
@@ -1554,13 +847,6 @@ const [sectorRanges, setSectorRanges] = useState<Record<string, { start: number,
     };
     window.addEventListener("bookmarks-updated", handleUpdate);
 
-    // Debug schema
-    async function checkSchema() {
-      const { data, error } = await supabase.from("bookmarks").select("*").limit(1);
-      console.log("Bookmarks schema check:", { data, error });
-    }
-    checkSchema();
-
     return () => window.removeEventListener("bookmarks-updated", handleUpdate);
   }, [clientId, userId]);
 
@@ -1633,9 +919,7 @@ const [sectorRanges, setSectorRanges] = useState<Record<string, { start: number,
   const [activeThemeFilter, setActiveThemeFilter] = useState<string>("All Themes");
 
   // Selected Trend Item
-  const baseTrends = useMemo(() => {
-    return trends.length > 0 ? trends : RADAR_TRENDS;
-  }, [trends]);
+  const baseTrends = trends;
 
   const availableThemes = useMemo(() => {
     const dynamicSectors = Array.from(new Set(baseTrends.map(t => t.sector).filter(Boolean)));
@@ -1644,7 +928,7 @@ const [sectorRanges, setSectorRanges] = useState<Record<string, { start: number,
     dynamicSectors.forEach(sec => {
       if (!ordered.includes(sec)) ordered.push(sec);
     });
-    return ["All Themes", ...(ordered.length > 0 ? ordered : preferredOrder)];
+    return ["All Themes", ...ordered];
   }, [baseTrends]);
 
   const filteredTrends = useMemo(() => {
@@ -1740,18 +1024,13 @@ const [sectorRanges, setSectorRanges] = useState<Record<string, { start: number,
       setChatHistory(prev => [...prev, assistantMsg]);
     } catch (err) {
       console.error("Chat API error:", err);
-      // Fallback response
-      setTimeout(() => {
-        const assistantMsg: ChatMessage = {
-          id: Math.random().toString(36).substring(2),
-          role: "model",
-          text: `Based on an analysis of **${selectedTrend?.title || "the selected trend"}** within the **${selectedTrend?.sector || "its"}** space: this development directly affects Near-Term loyalty frameworks. We recommend allocating up to 12% of the tactical innovation budget to evaluate API-first pilot capabilities. Let me know if you would like to run additional scenario models.`,
-          timestamp: new Date()
-        };
-        setChatHistory(prev => [...prev, assistantMsg]);
-        setChatLoading(false);
-      }, 800);
-      return;
+      const assistantMsg: ChatMessage = {
+        id: Math.random().toString(36).substring(2),
+        role: "model",
+        text: "Sorry, I could not answer that right now. Please try again.",
+        timestamp: new Date()
+      };
+      setChatHistory(prev => [...prev, assistantMsg]);
     } finally {
       setChatLoading(false);
     }
@@ -2018,13 +1297,23 @@ const [sectorRanges, setSectorRanges] = useState<Record<string, { start: number,
           )}
           
           {/* New Bubble Map representation on top */}
-          <BubbleMapSection 
-            trends={filteredTrends} 
-            onSelectTrend={(t) => { setSelectedTrendId(t.id); }} 
-            selectedTrendId={selectedTrendId} 
-            searchQuery={searchQuery}
-            activeSectorFilter={activeThemeFilter === "All Themes" ? null : activeThemeFilter}
-          />
+          {isLoading ? (
+            <div className="flex-1 flex items-center justify-center py-12 text-xs text-zinc-400 font-sans">
+              Loading trends…
+            </div>
+          ) : trends.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center p-6 text-center text-xs text-zinc-500 font-sans">
+              No trends yet. Forward Outlook trends appear after the first data update.
+            </div>
+          ) : (
+            <BubbleMapSection 
+              trends={filteredTrends} 
+              onSelectTrend={(t) => { setSelectedTrendId(t.id); }} 
+              selectedTrendId={selectedTrendId} 
+              searchQuery={searchQuery}
+              activeSectorFilter={activeThemeFilter === "All Themes" ? null : activeThemeFilter}
+            />
+          )}
 
 
 
@@ -2373,44 +1662,39 @@ const [sectorRanges, setSectorRanges] = useState<Record<string, { start: number,
                                 <h4 className="font-bold text-zinc-900 text-[14px] leading-tight tracking-tight">
                                   {src.source_name}
                                 </h4>
-                                {src.category === "Patent" && (
-                                  <span className="text-zinc-500 text-[10.5px] font-normal">
-                                    Undisclosed fintech infra co
-                                  </span>
-                                )}
                               </div>
                               
                               <p className="text-zinc-800 text-[11px] leading-[1.5] font-normal">
-                                {src.category === "Patent" ? (
-                                  <><span className="font-bold text-zinc-900">Patent US1085A: </span>{src.details}</>
-                                ) : (
-                                  src.details
-                                )}
+                                {src.details}
                               </p>
 
                               <div className="flex flex-col bg-white border border-zinc-100 rounded-[4px] px-3 mt-1 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-                                <div className="flex items-center justify-between py-1 border-b border-zinc-50">
+                                <div className={`flex items-center justify-between py-1${src.organization || src.source_url ? " border-b border-zinc-50" : ""}`}>
                                   <span className="text-zinc-600 text-[10.5px]">Published date</span>
                                   <span className="text-zinc-900 text-[10.5px] font-medium">{src.date}</span>
                                 </div>
-                                <div className="flex items-center justify-between py-1 border-b border-zinc-50">
-                                  <span className="text-zinc-600 text-[10.5px]">Organisation</span>
-                                  <span className="text-zinc-900 text-[10.5px] font-medium">
-                                    {src.organization || (src.category === "Patent" ? "Undisclosed fintech infra co" : "Industry Intelligence")}
-                                  </span>
-                                </div>
-                                <div className="flex items-center justify-between py-1">
-                                  <span className="text-zinc-600 text-[10.5px]">Source</span>
-                                  <a 
-                                    href={src.source_url || "#"} 
-                                    target={src.source_url ? "_blank" : undefined}
-                                    rel={src.source_url ? "noopener noreferrer" : undefined}
-                                    className="text-[#3b82f6] text-[10.5px] font-medium hover:underline flex items-center gap-1"
-                                  >
-                                    {src.source_url ? "Original article" : (src.category === "Patent" ? "USPTO filing" : "Market Report")}
-                                    <Share2 className="w-2.5 h-2.5" />
-                                  </a>
-                                </div>
+                                {src.organization && (
+                                  <div className={`flex items-center justify-between py-1${src.source_url ? " border-b border-zinc-50" : ""}`}>
+                                    <span className="text-zinc-600 text-[10.5px]">Organisation</span>
+                                    <span className="text-zinc-900 text-[10.5px] font-medium">
+                                      {src.organization}
+                                    </span>
+                                  </div>
+                                )}
+                                {src.source_url && (
+                                  <div className="flex items-center justify-between py-1">
+                                    <span className="text-zinc-600 text-[10.5px]">Source</span>
+                                    <a 
+                                      href={src.source_url} 
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-[#3b82f6] text-[10.5px] font-medium hover:underline flex items-center gap-1"
+                                    >
+                                      Original article
+                                      <Share2 className="w-2.5 h-2.5" />
+                                    </a>
+                                  </div>
+                                )}
                               </div>
                             </div>
                           )}
@@ -2574,7 +1858,7 @@ const [sectorRanges, setSectorRanges] = useState<Record<string, { start: number,
               ) : (
                 <div className="flex flex-col gap-2">
                   {Object.keys(isBookmarked).map(bId => {
-                    const trend = trends.find(t => t.id === bId) || RADAR_TRENDS.find(t => t.id === bId);
+                    const trend = trends.find(t => t.id === bId);
                     if (!trend) return null;
                     return (
                       <div
