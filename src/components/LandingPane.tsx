@@ -69,6 +69,7 @@ import { API_URL, MARKET_DYNAMICS_MODULE_ID, POLICY_RISK_MODULE_ID, FORWARD_OUTL
 import { supabase } from "../lib/supabase";
 
 const COMPETITIVE_INTELLIGENCE_MODULE_ID = "5e953748-931d-4212-99e9-08c9a050cfef";
+const VOICE_OF_MARKET_MODULE_ID = "aadd18e1-7401-4e84-ac3c-9e9cfcc538f4";
 
 interface ChatSession {
   id: string;
@@ -154,6 +155,13 @@ const getSnapshotChipClass = (color: string) => {
 };
 
 const getSourceBadge = (moduleName: string) => {
+  if (moduleName.includes("Voice")) {
+    return {
+      bg: "bg-violet-50/80 border-violet-200 text-violet-700",
+      dot: "bg-violet-500",
+      icon: MessageSquare,
+    };
+  }
   if (moduleName.includes("Market")) {
     return {
       bg: "bg-purple-50/80 border-purple-200 text-[#2d39d2]",
@@ -276,6 +284,10 @@ const BRIEFING_MODULES = [
   {
     id: COMPETITIVE_INTELLIGENCE_MODULE_ID,
     name: "Competitive Intelligence",
+  },
+  {
+    id: VOICE_OF_MARKET_MODULE_ID,
+    name: "Voice of Market",
   },
 ];
 
@@ -736,6 +748,8 @@ export default function LandingPane({
       onTabChange("sustainability_intelligence", signal.id);
     } else if (moduleId === COMPETITIVE_INTELLIGENCE_MODULE_ID) {
       onTabChange("competitive_radar", signal.id);
+    } else if (moduleId === VOICE_OF_MARKET_MODULE_ID) {
+      onTabChange("voice_of_customer", signal.id);
     }
   };
 
