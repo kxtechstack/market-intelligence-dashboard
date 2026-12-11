@@ -107,6 +107,7 @@ export interface AnswerDetails {
 
 export type DIChatMessage = ChatMessage & {
   details?: AnswerDetails;
+  answered_as?: string | null;
 };
 
 interface ChatSession {
@@ -653,6 +654,41 @@ export default function DecisionIntelligencePane({
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
   const [highlightedSourceKey, setHighlightedSourceKey] = useState<string | null>(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const STILL_WORKING_TEXT = "Still working on your answer…";
+  const CANCELLED_POLL_TEXT = "This answer may still arrive. Please check Previous Chats in a minute.";
+
+  const activePollRef = useRef<{
+    cancelled: boolean;
+    timerId: ReturnType<typeof setTimeout> | null;
+    placeholderId: string | null;
+  }>({
+    cancelled: false,
+    timerId: null,
+    placeholderId: null,
+  });
+
+  const cancelPendingPoll = (replacePlaceholder = true) => {
+    const { timerId, placeholderId } = activePollRef.current;
+    activePollRef.current.cancelled = true;
+    if (timerId) {
+      clearTimeout(timerId);
+      activePollRef.current.timerId = null;
+    }
+    activePollRef.current.placeholderId = null;
+    if (replacePlaceholder && placeholderId) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === placeholderId && m.text === STILL_WORKING_TEXT
+            ? { ...m, text: CANCELLED_POLL_TEXT }
+            : m
+        )
+      );
+    }
+  };
+
+  useEffect(() => {
+    return () => cancelPendingPoll(false);
+  }, []);
   const [previousSessions, setPreviousSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   /* Removed duplicate state definition */
@@ -935,6 +971,34 @@ const DecisionChart: React.FC<{
 };
 
 
+  const hydrateConversationMessages = (msgs: any[]): DIChatMessage[] => {
+    return (msgs || []).map((m: any) => {
+      const rawDetails = m.payload || m.answer_details || m.details;
+      const details: AnswerDetails | undefined =
+        rawDetails && typeof rawDetails === "object"
+          ? rawDetails
+          : (m.body !== undefined || Array.isArray(m.sources))
+            ? { body: m.body, sources: m.sources }
+            : undefined;
+      const answered_as =
+        (typeof m.payload?.answered_as === "string" && m.payload.answered_as.trim())
+          ? m.payload.answered_as.trim()
+          : (typeof m.answered_as === "string" && m.answered_as.trim())
+          ? m.answered_as.trim()
+          : (typeof m.answer_details?.answered_as === "string" && m.answer_details.answered_as.trim())
+          ? m.answer_details.answered_as.trim()
+          : undefined;
+      return {
+        id: m.id || Math.random().toString(36).substring(2),
+        role: m.role === "user" ? "user" : "model",
+        text: details?.body || m.content || m.text || "",
+        details,
+        answered_as,
+        timestamp: new Date(m.created_at || Date.now()),
+      };
+    });
+  };
+
   const handleSend = async (textToSend?: string) => {
     const query = (textToSend || input).trim();
     if (!query || loading) return;
@@ -966,6 +1030,12 @@ const DecisionChart: React.FC<{
       setInput("");
       return;
     }
+
+    cancelPendingPoll();
+    const convIdAtSend = currentConversationId;
+    const preSendMessageCount = messages.length;
+    const preSendSessionIds = new Set(previousSessions.map((s) => s.id));
+    const sendStartedAt = Date.now();
 
     const userMessage: ChatMessage = {
       id: typeof crypto.randomUUID === "function" ? crypto.randomUUID() : Math.random().toString(36).substring(2),
@@ -1015,7 +1085,9 @@ const DecisionChart: React.FC<{
 
       if (!res.ok || data.ok === false) {
         const errorMsg = data.error?.message || "Sorry, I could not answer that. Please try again.";
-        throw new Error(errorMsg);
+        const serverErr: any = new Error(errorMsg);
+        serverErr.hasServerResponse = true;
+        throw serverErr;
       }
 
       if (data.conversation_id && !currentConversationId) {
@@ -1031,6 +1103,14 @@ const DecisionChart: React.FC<{
         data.answer_details && typeof data.answer_details === "object"
           ? data.answer_details
           : undefined;
+      const answered_as =
+        (typeof data.answered_as === "string" && data.answered_as.trim())
+          ? data.answered_as.trim()
+          : (typeof data.payload?.answered_as === "string" && data.payload.answered_as.trim())
+          ? data.payload.answered_as.trim()
+          : (typeof data.answer_details?.answered_as === "string" && data.answer_details.answered_as.trim())
+          ? data.answer_details.answered_as.trim()
+          : undefined;
       const modelText = details?.body || data.answer || "";
       const tokens = modelText.match(/\S+\s*/g) || (modelText ? [modelText] : []);
       let currentIndex = 0;
@@ -1041,6 +1121,7 @@ const DecisionChart: React.FC<{
         role: "model",
         text: "",
         details,
+        answered_as,
         isStreaming: tokens.length > 0,
         timestamp: new Date(),
       };
@@ -1105,6 +1186,178 @@ const DecisionChart: React.FC<{
       setLoading(false);
 
       const modelId = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : Math.random().toString(36).substring(2);
+
+      if (err?.message !== "NO_SESSION" && !err?.hasServerResponse) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: modelId,
+            role: "model",
+            text: STILL_WORKING_TEXT,
+            timestamp: new Date(),
+          },
+        ]);
+
+        const POLL_INTERVAL_MS = 5000;
+        const POLL_MAX_MS = 3 * 60 * 1000;
+        const deadline = Date.now() + POLL_MAX_MS;
+        const minQuestionTime = sendStartedAt - 60000;
+        const pollToken = {
+          cancelled: false,
+          timerId: null as ReturnType<typeof setTimeout> | null,
+          placeholderId: modelId as string | null,
+        };
+        activePollRef.current = pollToken;
+        let targetConvId: string | null = convIdAtSend;
+
+        const isRecentEnough = (m: DIChatMessage) =>
+          m.timestamp instanceof Date &&
+          Number.isFinite(m.timestamp.getTime()) &&
+          m.timestamp.getTime() >= minQuestionTime;
+
+        const findAnswerAfterQuestion = (
+          hydrated: DIChatMessage[],
+          allowCountFallback: boolean
+        ): DIChatMessage | undefined => {
+          let qIdx = -1;
+          for (let i = hydrated.length - 1; i >= 0; i--) {
+            if (
+              hydrated[i].role === "user" &&
+              hydrated[i].text.trim() === query &&
+              isRecentEnough(hydrated[i])
+            ) {
+              qIdx = i;
+              break;
+            }
+          }
+          if (qIdx !== -1) {
+            return hydrated
+              .slice(qIdx + 1)
+              .find((m) => m.role === "model" && Boolean(m.text && m.text.trim()));
+          }
+          if (allowCountFallback && hydrated.length > preSendMessageCount) {
+            return hydrated
+              .slice(preSendMessageCount)
+              .find(
+                (m) =>
+                  m.role === "model" &&
+                  Boolean(m.text && m.text.trim()) &&
+                  isRecentEnough(m)
+              );
+          }
+          return undefined;
+        };
+
+        const runPoll = async () => {
+          if (pollToken.cancelled) return;
+
+          try {
+            let hydratedForTarget: DIChatMessage[] | null = null;
+
+            if (!targetConvId) {
+              const listRes = await diFetch(`/dynamic-rag/conversations`);
+              if (listRes.ok) {
+                const listData = await listRes.json();
+                const convs: any[] = listData.conversations || listData || [];
+                const candidates = convs
+                  .filter(
+                    (c: any) =>
+                      !preSendSessionIds.has(c.id) ||
+                      (c.updated_at && new Date(c.updated_at).getTime() >= minQuestionTime)
+                  )
+                  .slice(0, 3);
+
+                for (const c of candidates) {
+                  if (pollToken.cancelled) return;
+                  const cRes = await diFetch(`/dynamic-rag/conversations/${c.id}`);
+                  if (!cRes.ok) continue;
+                  const cData = await cRes.json();
+                  const hydrated = hydrateConversationMessages(cData.messages || []);
+                  const hasQuestion = hydrated.some(
+                    (m) =>
+                      m.role === "user" &&
+                      m.text.trim() === query &&
+                      isRecentEnough(m)
+                  );
+                  if (hasQuestion) {
+                    targetConvId = c.id;
+                    setCurrentConversationId(c.id);
+                    setActiveSessionId(c.id);
+                    hydratedForTarget = hydrated;
+                    break;
+                  }
+                }
+              }
+            } else {
+              const convRes = await diFetch(`/dynamic-rag/conversations/${targetConvId}`);
+              if (convRes.ok) {
+                const convData = await convRes.json();
+                hydratedForTarget = hydrateConversationMessages(convData.messages || []);
+              }
+            }
+
+            if (pollToken.cancelled) return;
+
+            if (hydratedForTarget) {
+              const answerMsg = findAnswerAfterQuestion(
+                hydratedForTarget,
+                Boolean(convIdAtSend)
+              );
+              if (answerMsg) {
+                cancelPendingPoll(false);
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === modelId
+                      ? {
+                          ...answerMsg,
+                          isStreaming: false,
+                        }
+                      : m
+                  )
+                );
+                loadConversations();
+                (fetchCreditUsage || onCreditUsageUpdate)?.();
+                return;
+              }
+            }
+          } catch (pollErr: any) {
+            if (pollErr?.message === "NO_SESSION") {
+              cancelPendingPoll(false);
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === modelId
+                    ? { ...m, text: "Please log in again." }
+                    : m
+                )
+              );
+              return;
+            }
+          }
+
+          if (pollToken.cancelled) return;
+
+          if (Date.now() >= deadline) {
+            cancelPendingPoll(false);
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === modelId
+                  ? {
+                      ...m,
+                      text: "This is taking longer than usual. Please check Previous Chats in a minute.",
+                    }
+                  : m
+              )
+            );
+            return;
+          }
+
+          pollToken.timerId = setTimeout(runPoll, POLL_INTERVAL_MS);
+        };
+
+        pollToken.timerId = setTimeout(runPoll, POLL_INTERVAL_MS);
+        return;
+      }
+
       const errText =
         err.message === "NO_SESSION"
           ? "Please log in again."
@@ -1124,6 +1377,7 @@ const DecisionChart: React.FC<{
   };
 
   const openConversationById = async (conversationId: string) => {
+    cancelPendingPoll();
     setShowPreviousChatsModal(false);
     setShowQuestionLibraryModal(false);
     setActiveSessionId(conversationId);
@@ -1133,22 +1387,7 @@ const DecisionChart: React.FC<{
       if (res.ok) {
         const data = await res.json();
         const msgs = data.messages || [];
-        const hydrated: DIChatMessage[] = msgs.map((m: any) => {
-          const rawDetails = m.payload || m.answer_details || m.details;
-          const details: AnswerDetails | undefined =
-            rawDetails && typeof rawDetails === "object"
-              ? rawDetails
-              : (m.body !== undefined || Array.isArray(m.sources))
-                ? { body: m.body, sources: m.sources }
-                : undefined;
-          return {
-            id: m.id || Math.random().toString(36).substring(2),
-            role: m.role === "user" ? "user" : "model",
-            text: details?.body || m.content || m.text || "",
-            details,
-            timestamp: new Date(m.created_at || Date.now()),
-          };
-        });
+        const hydrated = hydrateConversationMessages(msgs);
         scrollModeRef.current = "top";
         setMessages(hydrated);
         return;
@@ -1192,6 +1431,7 @@ const DecisionChart: React.FC<{
       await diFetch(`/dynamic-rag/conversations/${sessionId}`, { method: 'DELETE' });
       setPreviousSessions(prev => prev.filter(s => s.id !== sessionId));
       if (activeSessionId === sessionId || currentConversationId === sessionId) {
+        cancelPendingPoll();
         setMessages([]);
         setActiveSessionId(null);
         setCurrentConversationId(null);
@@ -1211,6 +1451,7 @@ const DecisionChart: React.FC<{
   };
 
   const handleNewChat = () => {
+    cancelPendingPoll();
     setMessages([]);
     setActiveSessionId(null);
     setCurrentConversationId(null);
@@ -1340,6 +1581,12 @@ const DecisionChart: React.FC<{
                       <h3 className="text-[14.5px] font-semibold text-zinc-900 mb-2.5 font-serif border-b border-zinc-200/80 pb-2">
                         {msg.heading}
                       </h3>
+                    )}
+
+                    {msg.role === "model" && msg.answered_as && msg.answered_as.trim() && (
+                      <div className="text-xs text-zinc-500 italic mb-2 break-words">
+                        Answered as: {msg.answered_as.trim()}
+                      </div>
                     )}
 
                     {msg.role === "user" ? (
