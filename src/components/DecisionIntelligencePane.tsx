@@ -651,6 +651,8 @@ export default function DecisionIntelligencePane({
     return () => clearInterval(interval);
   }, [loading]);
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
+  const [highlightedSourceKey, setHighlightedSourceKey] = useState<string | null>(null);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [previousSessions, setPreviousSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   /* Removed duplicate state definition */
@@ -1408,9 +1410,31 @@ const DecisionChart: React.FC<{
                                     onClick={(e) => {
                                       e.preventDefault();
                                       e.stopPropagation();
-                                      if (matchedSource) {
-                                        handleSourceOpen(matchedSource);
+                                      if (!matchedSource) return;
+                                      const sourceDomId = `di-source-${msg.id}-${matchedSource.n}`;
+                                      const sourcesExpandKey = `sources-${msg.id}`;
+                                      const sourceIndex = msg.details?.sources?.findIndex(
+                                        (s) => Number(s.n) === num || String(s.n) === numStr
+                                      ) ?? -1;
+                                      if (sourceIndex >= 3 && !expandedItems[sourcesExpandKey]) {
+                                        setExpandedItems((prev) => ({ ...prev, [sourcesExpandKey]: true }));
                                       }
+                                      setHighlightedSourceKey(sourceDomId);
+                                      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+                                      highlightTimerRef.current = setTimeout(() => setHighlightedSourceKey(null), 2500);
+                                      const scrollToRow = () => {
+                                        const el = document.getElementById(sourceDomId);
+                                        if (el) {
+                                          el.scrollIntoView({ behavior: "smooth", block: "center" });
+                                          return true;
+                                        }
+                                        return false;
+                                      };
+                                      requestAnimationFrame(() => {
+                                        if (!scrollToRow()) {
+                                          setTimeout(scrollToRow, 50);
+                                        }
+                                      });
                                     }}
                                     title={matchedSource ? `${matchedSource.title}${matchedSource.module_name ? ` — ${matchedSource.module_name}` : ""}` : undefined}
                                     className="inline-flex items-center justify-center px-1 py-0 mx-0.5 bg-[#eef1fe] hover:bg-[#dce2fd] text-[#2d39d2] border border-[#2d39d2]/25 rounded-[3px] text-[10.5px] font-semibold leading-tight align-baseline cursor-pointer transition-colors font-mono"
@@ -1606,13 +1630,19 @@ const DecisionChart: React.FC<{
                       </div>
                     )}
 
-                    {msg.role === "model" && !msg.isStreaming && msg.details?.sources && msg.details.sources.length > 0 && (
+                    {msg.role === "model" && !msg.isStreaming && msg.details?.sources && msg.details.sources.length > 0 && (() => {
+                      const allSources = msg.details!.sources!;
+                      const totalSources = allSources.length;
+                      const sourcesExpandKey = `sources-${msg.id}`;
+                      const isSourcesExpanded = Boolean(expandedItems[sourcesExpandKey]);
+                      const visibleSources = totalSources <= 3 || isSourcesExpanded ? allSources : allSources.slice(0, 3);
+                      return (
                       <div className="mt-4 pt-3 border-t border-zinc-200/60">
                         <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-2">
                           Key Signals Leading to This Intelligence
                         </div>
                         <div className="flex flex-col divide-y divide-zinc-100 border border-zinc-200/70 rounded-[6px] bg-white">
-                          {msg.details.sources.map((src, sIdx) => {
+                          {visibleSources.map((src, sIdx) => {
                             const mod = src.module || "";
                             const modName = src.module_name || "";
                             const tab =
@@ -1644,16 +1674,19 @@ const DecisionChart: React.FC<{
                               : tab
                               ? `Open in ${tab.tabLabel}`
                               : undefined;
+                            const sourceDomId = `di-source-${msg.id}-${src.n}`;
+                            const isHighlighted = highlightedSourceKey === sourceDomId;
                             return (
                               <button
                                 key={`ks-${src.n}-${sIdx}`}
+                                id={sourceDomId}
                                 type="button"
                                 onClick={() => handleSourceOpen(src)}
                                 disabled={!canOpen}
                                 title={buttonTitle}
                                 className={`w-full text-left flex items-center gap-2.5 px-2.5 py-2 text-[12px] leading-snug transition-colors ${
                                   canOpen ? "hover:bg-zinc-50 cursor-pointer group" : "cursor-default"
-                                }`}
+                                } ${isHighlighted ? "bg-[#eef1fe]/70 ring-1 ring-inset ring-[#2d39d2]/40" : ""}`}
                               >
                                 <span className="font-mono text-[10.5px] font-semibold text-[#2d39d2] shrink-0 w-[22px]">
                                   [{src.n}]
@@ -1678,6 +1711,30 @@ const DecisionChart: React.FC<{
                             );
                           })}
                         </div>
+                        {totalSources > 3 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedItems((prev) => ({
+                                ...prev,
+                                [sourcesExpandKey]: !prev[sourcesExpandKey],
+                              }))
+                            }
+                            className="mt-2 flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-[#2d39d2] cursor-pointer transition-colors"
+                          >
+                            {isSourcesExpanded ? (
+                              <>
+                                <ChevronDown className="w-3 h-3" />
+                                Show less
+                              </>
+                            ) : (
+                              <>
+                                <ChevronRight className="w-3 h-3" />
+                                Show all {totalSources} sources
+                              </>
+                            )}
+                          </button>
+                        )}
                         {msg.details.other_sources && msg.details.other_sources.length > 0 && (
                           <div className="mt-2">
                             <button
@@ -1757,7 +1814,8 @@ const DecisionChart: React.FC<{
                           </div>
                         )}
                       </div>
-                    )}
+                      );
+                    })()}
 
                     {msg.role === "model" && (
                       <div className="mt-2.5 pt-2 border-t border-zinc-200/40 flex items-center justify-end gap-2 text-zinc-400">
