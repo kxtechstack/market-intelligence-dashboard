@@ -5,6 +5,7 @@ import { SourceItem } from "./ForewardOutlookPane";
 import { ChatSources } from "./ChatSources";
 import { MarketGenieMarkdown } from "./ReportView";
 import { MARKET_DYNAMICS_MODULE_ID, API_URL } from "../constants";
+import { listBookmarks, saveBookmark } from "../lib/bookmarksApi";
 import NoteModal from "./NoteModal";
 
 interface MarketDynamicsPaneProps {
@@ -569,6 +570,7 @@ export default function MarketDynamicsPane({
   const [focusTrigger, setFocusTrigger] = useState(0);
 
   const [isBookmarked, setIsBookmarked] = useState<Record<string, boolean>>({});
+  const [bookmarkNotes, setBookmarkNotes] = useState<Record<string, string>>({});
   const [hiddenIds, setHiddenIds] = useState<Record<string, boolean>>({});
   const [lastHiddenInsight, setLastHiddenInsight] = useState<any | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -1328,21 +1330,20 @@ export default function MarketDynamicsPane({
   };
 
   const fetchBookmarks = async () => {
-    if (!clientId || !userId) return;
     try {
-      const { data, error } = await supabase
-        .from("bookmarks")
-        .select("market_insight_id")
-        .eq("client_id", clientId)
-        .eq("user_id", userId);
-
-      if (error) throw error;
-      
+      const items = await listBookmarks("market");
       const ids: Record<string, boolean> = {};
-      data.forEach(b => {
-        if (b.market_insight_id) ids[b.market_insight_id] = true;
+      const notes: Record<string, string> = {};
+      items.forEach(b => {
+        if (b.itemId) {
+          ids[b.itemId] = true;
+          if (b.note) {
+            notes[b.itemId] = b.note;
+          }
+        }
       });
       setIsBookmarked(ids);
+      setBookmarkNotes(notes);
     } catch (err) {
       console.error("Error fetching bookmarks:", err);
     }
@@ -1378,13 +1379,6 @@ export default function MarketDynamicsPane({
       fetchBookmarks();
     };
     window.addEventListener("bookmarks-updated", handleUpdate);
-
-    // Debug schema
-    async function checkSchema() {
-      const { data, error } = await supabase.from("bookmarks").select("*").limit(1);
-      console.log("Bookmarks schema check (MarketDynamics):", { data, error });
-    }
-    checkSchema();
 
     return () => window.removeEventListener("bookmarks-updated", handleUpdate);
   }, [clientId, userId]);
@@ -2614,36 +2608,17 @@ export default function MarketDynamicsPane({
           isOpen={isNoteModalOpen}
           onClose={() => setIsNoteModalOpen(false)}
           title={renderedTrend.title}
-          initialContent={localStorage.getItem(`note_market_dynamics_${renderedTrend.id}`) || ""}
+          initialContent={bookmarkNotes[renderedTrend.id] || ""}
           onSave={async (contentHtml) => {
             if (!renderedTrend) return;
             try {
-              if (contentHtml && contentHtml.trim()) {
-                localStorage.setItem(`note_market_dynamics_${renderedTrend.id}`, contentHtml);
-              } else {
-                localStorage.removeItem(`note_market_dynamics_${renderedTrend.id}`);
-              }
-
-              if (clientId && userId && !isBookmarked[renderedTrend.id]) {
-                const { error } = await supabase
-                  .from("bookmarks")
-                  .insert([
-                    {
-                      client_id: clientId,
-                      user_id: userId,
-                      market_insight_id: renderedTrend.id
-                    }
-                  ]);
-                if (!error) {
-                  setIsBookmarked(prev => ({ ...prev, [renderedTrend.id]: true }));
-                  await fetchBookmarks();
-                  window.dispatchEvent(new CustomEvent("bookmarks-updated"));
-                }
-              }
+              await saveBookmark("market", renderedTrend.id, contentHtml || "");
+              setIsBookmarked(prev => ({ ...prev, [renderedTrend.id]: true }));
+              setBookmarkNotes(prev => ({ ...prev, [renderedTrend.id]: contentHtml || "" }));
               triggerToast(`Saved notes & bookmark for ${renderedTrend.title}`);
             } catch (err: any) {
-              console.error("Error saving note:", err);
-              triggerToast("Saved note locally");
+              console.error("Error saving bookmark/note:", err);
+              triggerToast("Could not save. Please try again.");
             }
           }}
         />

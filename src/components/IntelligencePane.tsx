@@ -11,6 +11,7 @@ import { ChatSources } from "./ChatSources";
 import { MarketGenieMarkdown } from "./ReportView";
 import { POLICY_RISK_MODULE_ID, API_URL } from "../constants";
 import { supabase } from "../lib/supabase";
+import { listBookmarks, saveBookmark } from "../lib/bookmarksApi";
 import NoteModal from "./NoteModal";
 
 const getSnapshotChipClass = (color: string) => {
@@ -73,6 +74,7 @@ export default function IntelligencePane({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [isBookmarked, setIsBookmarked] = useState<Record<string, boolean>>({});
+  const [bookmarkNotes, setBookmarkNotes] = useState<Record<string, string>>({});
   const [bookmarkedAlerts, setBookmarkedAlerts] = useState<AlertItem[]>([]);
   const [hiddenIds, setHiddenIds] = useState<Record<string, boolean>>({});
   const [lastHiddenAlert, setLastHiddenAlert] = useState<AlertItem | null>(null);
@@ -192,46 +194,33 @@ export default function IntelligencePane({
   }, [clientId]);
 
   const fetchBookmarks = async () => {
-    if (!clientId || !userId) return;
     try {
-      const { data, error } = await supabase
-        .from("bookmarks")
-        .select("policy_signal_id")
-        .eq("client_id", clientId)
-        .eq("user_id", userId);
-
-      if (error) throw error;
-      
+      const items = await listBookmarks("policy");
       const ids: Record<string, boolean> = {};
-      data.forEach(b => {
-        ids[b.policy_signal_id] = true;
+      const notes: Record<string, string> = {};
+      const alerts: AlertItem[] = [];
+
+      items.forEach(b => {
+        if (b.itemId) {
+          ids[b.itemId] = true;
+          if (b.note) {
+            notes[b.itemId] = b.note;
+          }
+        }
+        if (b.item) {
+          const d = b.item;
+          alerts.push({
+            ...d,
+            bookmark_created_at: b.savedAt,
+            business_impact: typeof d.business_impact === 'string' 
+              ? JSON.parse(d.business_impact) 
+              : (d.business_impact || [])
+          } as AlertItem);
+        }
       });
+
       setIsBookmarked(ids);
-
-      // Fetch bookmarked data join
-      const { data: joinedData, error: joinError } = await supabase
-        .from("bookmarks")
-        .select(`
-          created_at,
-          policy_signals!inner (*)
-        `)
-        .eq("client_id", clientId)
-        .eq("user_id", userId)
-        .eq("policy_signals.module_id", "777a2b2e-8bb2-44ef-a4f2-1c0c1e03b960")
-        .order("created_at", { ascending: false });
-
-      if (joinError) throw joinError;
-
-      const alerts = (joinedData as any[]).map(item => {
-        const d = item.policy_signals;
-        return {
-          ...d,
-          bookmark_created_at: item.created_at,
-          business_impact: typeof d.business_impact === 'string' 
-            ? JSON.parse(d.business_impact) 
-            : (d.business_impact || [])
-        };
-      }) as AlertItem[];
+      setBookmarkNotes(notes);
       setBookmarkedAlerts(alerts);
     } catch (err) {
       console.error("Error fetching bookmarks:", err);
@@ -2049,38 +2038,17 @@ export default function IntelligencePane({
             isOpen={isNoteModalOpen}
             onClose={() => setIsNoteModalOpen(false)}
             title={selectedAlert.signal_title}
-            initialContent={localStorage.getItem(`note_policy_risk_${selectedAlert.id}`) || ""}
+            initialContent={bookmarkNotes[selectedAlert.id] || ""}
             onSave={async (contentHtml) => {
               if (!selectedAlert) return;
               try {
-                // Save note content locally
-                if (contentHtml && contentHtml.trim()) {
-                  localStorage.setItem(`note_policy_risk_${selectedAlert.id}`, contentHtml);
-                } else {
-                  localStorage.removeItem(`note_policy_risk_${selectedAlert.id}`);
-                }
-
-                // Ensure item is bookmarked in database if not already
-                if (clientId && userId && !isBookmarked[selectedAlert.id]) {
-                  const { error } = await supabase
-                    .from("bookmarks")
-                    .insert([
-                      {
-                        client_id: clientId,
-                        user_id: userId,
-                        policy_signal_id: selectedAlert.id
-                      }
-                    ]);
-                  if (!error) {
-                    setIsBookmarked(prev => ({ ...prev, [selectedAlert.id]: true }));
-                    await fetchBookmarks();
-                    window.dispatchEvent(new CustomEvent("bookmarks-updated"));
-                  }
-                }
+                await saveBookmark("policy", selectedAlert.id, contentHtml || "");
+                setIsBookmarked(prev => ({ ...prev, [selectedAlert.id]: true }));
+                setBookmarkNotes(prev => ({ ...prev, [selectedAlert.id]: contentHtml || "" }));
                 triggerToast(`Saved notes & bookmark for ${selectedAlert.signal_title}`);
               } catch (err: any) {
-                console.error("Error saving note:", err);
-                triggerToast("Saved note locally");
+                console.error("Error saving bookmark/note:", err);
+                triggerToast("Could not save. Please try again.");
               }
             }}
           />

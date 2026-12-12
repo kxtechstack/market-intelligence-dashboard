@@ -5,6 +5,7 @@ import { ChatSources } from "./ChatSources";
 import { MarketGenieMarkdown } from "./ReportView";
 import { FORWARD_OUTLOOK_MODULE_ID, API_URL } from "../constants";
 import { BubbleMapSection } from "./BubbleMapSection";
+import { listBookmarks, saveBookmark, savedItemIds } from "../lib/bookmarksApi";
 import NoteModal from "./NoteModal";
 
 interface ForewardOutlookPaneProps {
@@ -775,8 +776,9 @@ const [sectorRanges, setSectorRanges] = useState<Record<string, { start: number,
     setActiveTab("insights");
   };
 
-  // Bookmarks states (Supabase backed)
+  // Bookmarks states (backend backed)
   const [isBookmarked, setIsBookmarked] = useState<Record<string, boolean>>({});
+  const [bookmarkNotes, setBookmarkNotes] = useState<Record<string, string>>({});
   const [hiddenIds, setHiddenIds] = useState<Record<string, boolean>>({});
   const [lastHiddenTrend, setLastHiddenTrend] = useState<TrendItem | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -796,21 +798,26 @@ const [sectorRanges, setSectorRanges] = useState<Record<string, { start: number,
   };
 
   const fetchBookmarks = async () => {
-    if (!clientId || !userId) return;
     try {
-      const { data, error } = await supabase
-        .from("bookmarks")
-        .select("trend_cluster_id")
-        .eq("client_id", clientId)
-        .eq("user_id", userId);
-
-      if (error) throw error;
-      
+      const [idMap, items] = await Promise.all([
+        savedItemIds("outlook"),
+        listBookmarks("outlook")
+      ]);
       const ids: Record<string, boolean> = {};
-      data.forEach(b => {
-        if (b.trend_cluster_id) ids[b.trend_cluster_id] = true;
+      idMap.forEach((_bmId, itemId) => {
+        ids[itemId] = true;
+      });
+      const notes: Record<string, string> = {};
+      items.forEach(b => {
+        if (b.itemId) {
+          ids[b.itemId] = true;
+          if (b.note) {
+            notes[b.itemId] = b.note;
+          }
+        }
       });
       setIsBookmarked(ids);
+      setBookmarkNotes(notes);
     } catch (err) {
       console.error("Error fetching bookmarks:", err);
     }
@@ -1944,36 +1951,21 @@ const [sectorRanges, setSectorRanges] = useState<Record<string, { start: number,
           isOpen={isNoteModalOpen}
           onClose={() => setIsNoteModalOpen(false)}
           title={selectedTrend.title}
-          initialContent={localStorage.getItem(`note_forward_outlook_${selectedTrend.id}`) || ""}
+          initialContent={bookmarkNotes[selectedTrend.id] || ""}
           onSave={async (contentHtml) => {
             if (!selectedTrend) return;
+            const prevBookmarked = Boolean(isBookmarked[selectedTrend.id]);
+            const prevNote = bookmarkNotes[selectedTrend.id] || "";
+            setIsBookmarked(prev => ({ ...prev, [selectedTrend.id]: true }));
+            setBookmarkNotes(prev => ({ ...prev, [selectedTrend.id]: contentHtml || "" }));
             try {
-              if (contentHtml && contentHtml.trim()) {
-                localStorage.setItem(`note_forward_outlook_${selectedTrend.id}`, contentHtml);
-              } else {
-                localStorage.removeItem(`note_forward_outlook_${selectedTrend.id}`);
-              }
-
-              if (clientId && userId && !isBookmarked[selectedTrend.id]) {
-                const { error } = await supabase
-                  .from("bookmarks")
-                  .insert([
-                    {
-                      client_id: clientId,
-                      user_id: userId,
-                      trend_cluster_id: selectedTrend.id
-                    }
-                  ]);
-                if (!error) {
-                  setIsBookmarked(prev => ({ ...prev, [selectedTrend.id]: true }));
-                  await fetchBookmarks();
-                  window.dispatchEvent(new CustomEvent("bookmarks-updated"));
-                }
-              }
+              await saveBookmark("outlook", selectedTrend.id, contentHtml || "");
               triggerToast(`Saved notes & bookmark for ${selectedTrend.title}`);
             } catch (err: any) {
-              console.error("Error saving note:", err);
-              triggerToast("Saved note locally");
+              console.error("Error saving bookmark/note:", err);
+              setIsBookmarked(prev => ({ ...prev, [selectedTrend.id]: prevBookmarked }));
+              setBookmarkNotes(prev => ({ ...prev, [selectedTrend.id]: prevNote }));
+              triggerToast("Could not save. Please try again.");
             }
           }}
         />

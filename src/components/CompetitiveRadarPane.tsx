@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from "react";
 import { Filter, Search, ChevronDown, ChevronUp, ArrowUp, ArrowDown, ArrowRight, X, Bookmark, Share2, Square, CornerDownRight, FileText } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { API_URL } from "../constants";
+import { listBookmarks, saveBookmark, savedItemIds } from "../lib/bookmarksApi";
 import NoteModal from "./NoteModal";
 
 interface CompetitiveRadarPaneProps {
@@ -418,11 +419,55 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
     strategicShifts: initialCache?.strategicShifts || [],
   });
 
-  const [isBookmarked, setIsBookmarked] = useState<boolean>(false);
+  const [bookmarkedIds, setBookmarkedIds] = useState<Record<string, boolean>>({});
+  const [bookmarkNotes, setBookmarkNotes] = useState<Record<string, string>>({});
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isSourcesExpanded, setIsSourcesExpanded] = useState<boolean>(true);
   const [activeDetailTab, setActiveDetailTab] = useState<string>("insights");
   const [selectedSignalId, setSelectedSignalId] = useState<string | null>(null);
   const [expandedQuotesSignalIds, setExpandedQuotesSignalIds] = useState<Record<string, boolean>>({});
+
+  const triggerToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 3000);
+  };
+
+  const fetchBookmarks = async () => {
+    try {
+      const [idMap, items] = await Promise.all([
+        savedItemIds("competitor"),
+        listBookmarks("competitor"),
+      ]);
+      const ids: Record<string, boolean> = {};
+      idMap.forEach((_bmId, itemId) => {
+        ids[itemId] = true;
+      });
+      const notes: Record<string, string> = {};
+      items.forEach((b) => {
+        if (b.itemId) {
+          ids[b.itemId] = true;
+          if (b.note) {
+            notes[b.itemId] = b.note;
+          }
+        }
+      });
+      setBookmarkedIds(ids);
+      setBookmarkNotes(notes);
+    } catch (err) {
+      console.error("Error fetching competitor bookmarks:", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchBookmarks();
+    const handleUpdate = () => {
+      fetchBookmarks();
+    };
+    window.addEventListener("bookmarks-updated", handleUpdate);
+    return () => window.removeEventListener("bookmarks-updated", handleUpdate);
+  }, []);
 
   // Close pane on Escape key
   const closeDrawer = () => {
@@ -1630,12 +1675,12 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
                       <button
                         onClick={() => setIsNoteModalOpen(true)}
                         className={"w-[22px] h-[22px] border rounded-[4px] flex items-center justify-center transition-colors duration-150 cursor-pointer " + (
-                          isBookmarked
+                          bookmarkedIds[selectedLiveCard.id]
                             ? "bg-amber-50/60 border-amber-200/80 text-amber-500 hover:bg-amber-100/35"
                             : "bg-[#fafafa] border-zinc-200 text-zinc-400 hover:text-zinc-650 hover:bg-zinc-100/50"
                         )}
                       >
-                        <Bookmark className={"w-3 h-3 " + (isBookmarked ? "text-amber-500 fill-amber-500" : "")} />
+                        <Bookmark className={"w-3 h-3 " + (bookmarkedIds[selectedLiveCard.id] ? "text-amber-500 fill-amber-500" : "")} />
                       </button>
                       <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover/btn:flex items-center bg-zinc-900 border border-zinc-800 text-white text-[10.5px] font-sans font-normal px-2 py-0.5 rounded shadow-md whitespace-nowrap z-50 pointer-events-none">
                         Notes & Bookmarks
@@ -2048,22 +2093,6 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
                   <div className="flex items-center gap-1.5 shrink-0 select-none">
                     <div className="relative group/btn flex items-center justify-center">
                       <button
-                        onClick={() => setIsNoteModalOpen(true)}
-                        className={`w-[22px] h-[22px] border rounded-[4px] flex items-center justify-center transition-colors duration-150 cursor-pointer ${
-                          isBookmarked
-                            ? "bg-amber-50/60 border-amber-200/80 text-amber-500 hover:bg-amber-100/35"
-                            : "bg-[#fafafa] border-zinc-200 text-zinc-400 hover:text-zinc-650 hover:bg-zinc-100/50"
-                        }`}
-                      >
-                        <Bookmark className={`w-3 h-3 ${isBookmarked ? "text-amber-500 fill-amber-500" : ""}`} />
-                      </button>
-                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover/btn:flex items-center bg-zinc-900 border border-zinc-800 text-white text-[10.5px] font-sans font-normal px-2 py-0.5 rounded shadow-md whitespace-nowrap z-50 pointer-events-none">
-                        Notes & Bookmarks
-                      </div>
-                    </div>
-
-                    <div className="relative group/btn flex items-center justify-center">
-                      <button
                         id="not-interested-button"
                         onClick={() => {
                           setSelectedItem(null);
@@ -2445,34 +2474,38 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
         </>
       )}
 
-      {/* Note & Bookmark WYSIWYG Modal for Live Cards and Strategic Shifts */}
-      {(selectedLiveCard || selectedItem) && (
+      {/* Note & Bookmark WYSIWYG Modal for Live Cards */}
+      {selectedLiveCard && (
         <NoteModal
           isOpen={isNoteModalOpen}
           onClose={() => setIsNoteModalOpen(false)}
-          title={selectedLiveCard ? selectedLiveCard.signal_title : (selectedItem ? selectedItem.title : "")}
-          initialContent={
-            selectedLiveCard
-              ? localStorage.getItem(`note_competitive_live_${selectedLiveCard.id}`) || ""
-              : (selectedItem ? localStorage.getItem(`note_competitive_shift_${selectedItem.rank}_${selectedItem.category}`) || "" : "")
-          }
+          title={selectedLiveCard.signal_title}
+          initialContent={bookmarkNotes[selectedLiveCard.id] || ""}
           onSave={async (contentHtml) => {
-            const key = selectedLiveCard
-              ? `note_competitive_live_${selectedLiveCard.id}`
-              : (selectedItem ? `note_competitive_shift_${selectedItem.rank}_${selectedItem.category}` : "");
-            
-            if (key) {
-              if (contentHtml && contentHtml.trim()) {
-                localStorage.setItem(key, contentHtml);
-              } else {
-                localStorage.removeItem(key);
-              }
+            if (!selectedLiveCard) return;
+            const prevBookmarked = Boolean(bookmarkedIds[selectedLiveCard.id]);
+            const prevNote = bookmarkNotes[selectedLiveCard.id] || "";
+            setBookmarkedIds((prev) => ({ ...prev, [selectedLiveCard.id]: true }));
+            setBookmarkNotes((prev) => ({ ...prev, [selectedLiveCard.id]: contentHtml || "" }));
+            try {
+              await saveBookmark("competitor", selectedLiveCard.id, contentHtml || "");
+              triggerToast(`Saved notes & bookmark for ${selectedLiveCard.signal_title}`);
+            } catch (err: any) {
+              console.error("Error saving competitor bookmark/note:", err);
+              setBookmarkedIds((prev) => ({ ...prev, [selectedLiveCard.id]: prevBookmarked }));
+              setBookmarkNotes((prev) => ({ ...prev, [selectedLiveCard.id]: prevNote }));
+              triggerToast("Could not save. Please try again.");
             }
-
-            setIsBookmarked(true);
-            window.dispatchEvent(new CustomEvent("bookmarks-updated"));
           }}
         />
+      )}
+
+      {toastMessage && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] flex flex-col items-center gap-2 pointer-events-none">
+          <div className="bg-zinc-900 text-white text-[13px] px-4 py-2 rounded-full shadow-2xl flex items-center gap-3 pointer-events-auto animate-in fade-in slide-in-from-bottom-4 duration-300">
+            <span>{toastMessage}</span>
+          </div>
+        </div>
       )}
 
     </div>

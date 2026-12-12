@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { API_URL, SUSTAINABILITY_MODULE_ID } from "../constants";
 import { supabase } from "../lib/supabase";
+import { listBookmarks, saveBookmark, savedItemIds } from "../lib/bookmarksApi";
 import NoteModal from "./NoteModal";
 
 interface SustainabilityIntelligencePaneProps {
@@ -208,20 +209,48 @@ export default function SustainabilityIntelligencePane({
     };
   }, [clientId]);
 
-  // ── Load saved notes, bookmarks and hidden signals from this browser ───────
-  useEffect(() => {
+  const fetchBookmarks = async () => {
     try {
-      const savedNotes = localStorage.getItem(storageKey("notes"));
-      setNotes(savedNotes ? JSON.parse(savedNotes) : {});
+      const [idMap, items] = await Promise.all([
+        savedItemIds("sustainability"),
+        listBookmarks("sustainability"),
+      ]);
+      const nextIds = new Set<string>();
+      idMap.forEach((_bmId, itemId) => {
+        nextIds.add(itemId);
+      });
+      const nextNotes: Record<string, string> = {};
+      items.forEach((b) => {
+        if (b.itemId) {
+          nextIds.add(b.itemId);
+          if (b.note) {
+            nextNotes[b.itemId] = b.note;
+          }
+        }
+      });
+      setBookmarkedIds(nextIds);
+      setNotes(nextNotes);
+    } catch (e) {
+      console.error("Error fetching sustainability bookmarks:", e);
+    }
+  };
 
-      const savedBookmarks = localStorage.getItem(storageKey("bookmarks"));
-      setBookmarkedIds(new Set(savedBookmarks ? JSON.parse(savedBookmarks) : []));
+  // ── Load bookmarks/notes from backend and hidden signals from localStorage ───
+  useEffect(() => {
+    fetchBookmarks();
+    const handleUpdate = () => {
+      fetchBookmarks();
+    };
+    window.addEventListener("bookmarks-updated", handleUpdate);
 
+    try {
       const savedHidden = localStorage.getItem(storageKey("hidden"));
       setHiddenIds(savedHidden ? JSON.parse(savedHidden) : {});
     } catch (e) {
-      console.warn("Error reading sustainability state from localStorage", e);
+      console.warn("Error reading sustainability hidden state from localStorage", e);
     }
+
+    return () => window.removeEventListener("bookmarks-updated", handleUpdate);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId, userId]);
 
@@ -338,28 +367,25 @@ export default function SustainabilityIntelligencePane({
     }, 2500);
   };
 
-  const handleSaveNote = (htmlContent: string) => {
+  const handleSaveNote = async (htmlContent: string) => {
     if (!selectedSignal) return;
+    const prevNotes = { ...notes };
+    const prevSet = new Set(bookmarkedIds);
     const updatedNotes = { ...notes, [selectedSignal.id]: htmlContent };
+    const nextSet = new Set(bookmarkedIds);
+    nextSet.add(selectedSignal.id);
     setNotes(updatedNotes);
-    try {
-      localStorage.setItem(storageKey("notes"), JSON.stringify(updatedNotes));
-    } catch (e) {
-      console.warn("Error saving notes", e);
-    }
+    setBookmarkedIds(nextSet);
 
-    // Saving a note also bookmarks the signal
-    if (!bookmarkedIds.has(selectedSignal.id)) {
-      const nextSet = new Set(bookmarkedIds);
-      nextSet.add(selectedSignal.id);
-      setBookmarkedIds(nextSet);
-      try {
-        localStorage.setItem(storageKey("bookmarks"), JSON.stringify(Array.from(nextSet)));
-      } catch (e) {
-        console.warn("Error saving bookmarks", e);
-      }
+    try {
+      await saveBookmark("sustainability", selectedSignal.id, htmlContent || "");
+      triggerToast(`Saved notes & bookmark for ${selectedSignal.signal_title}`);
+    } catch (e) {
+      console.error("Error saving sustainability bookmark/note:", e);
+      setNotes(prevNotes);
+      setBookmarkedIds(prevSet);
+      triggerToast("Could not save. Please try again.");
     }
-    triggerToast(`Note saved for ${selectedSignal.signal_title}`);
   };
 
   const handleHideSignal = (signal: SustainabilitySignal) => {

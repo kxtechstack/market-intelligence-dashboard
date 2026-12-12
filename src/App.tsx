@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import { supabase } from "./lib/supabase";
 import { useAccessGuard } from "./lib/useAccessGuard";
+import { listBookmarks, cleanupLegacyBookmarkStorage } from "./lib/bookmarksApi";
 import LeftMenubar from "./components/LeftMenubar";
 import IntelligencePane from "./components/IntelligencePane";
 import LatestPane from "./components/LatestPane";
@@ -257,11 +258,7 @@ const GLOBAL_SEARCH_MODULES: GlobalSearchModuleConfig[] = [
     desc: "Saved intelligence signals, notes, and bookmarked reports",
     icon: Bookmark,
     unit: "saved",
-    count: {
-      table: "bookmarks",
-      useUserId: true,
-      skipClientId: true,
-    },
+    count: null,
     search: null,
   },
 ];
@@ -436,6 +433,16 @@ function TopMenuBar({
     try {
       const entries = await Promise.all(
         GLOBAL_SEARCH_MODULES.map(async (mod) => {
+          if (mod.id === "my_bookmarks") {
+            if (!userId) return [mod.id, 0] as const;
+            try {
+              const items = await listBookmarks();
+              return [mod.id, items.length] as const;
+            } catch (err) {
+              console.error("Failed to load count for My Notes & Bookmarks:", err);
+              return [mod.id, 0] as const;
+            }
+          }
           const cfg = mod.count;
           if (!cfg || !cfg.table) return [mod.id, 0] as const;
           if (cfg.useUserId && !userId) return [mod.id, 0] as const;
@@ -1111,8 +1118,9 @@ export default function App() {
   const [initialQuery, setInitialQuery] = useState<{query: string, timestamp: number}>({query: "", timestamp: 0});
   const [diReturnConfig, setDiReturnConfig] = useState<{tab: string, label: string} | null>(null);
 
-  // Clear date filters on refresh (mount)
+  // Clear date filters and legacy bookmark/note localStorage keys on refresh (mount)
   useEffect(() => {
+    cleanupLegacyBookmarkStorage();
     sessionStorage.removeItem("policy_risk_start_date");
     sessionStorage.removeItem("policy_risk_end_date");
     sessionStorage.removeItem("market_dynamics_start_date");
@@ -1497,7 +1505,7 @@ export default function App() {
             clientName={companyName}
             selectedAlert={selectedAlert}
             onSelectAlert={(alert) => setSelectedAlert(alert)}
-            navigatedItemId={navigatedItemId}
+            navigatedItemId={activeTab === "policy_risk_monitor" ? navigatedItemId : null}
             onClearNavigatedItem={() => setNavigatedItemId(null)}
             onSwitchToDecisionIntelligence={(query, tab, label, returnLabel) => {
                 setInitialQuery({query, timestamp: Date.now()});
@@ -1514,7 +1522,7 @@ export default function App() {
             industry={industry || ""}
             userId={userId || ""}
             clientName={companyName}
-            navigatedItemId={navigatedItemId}
+            navigatedItemId={activeTab === "market_dynamics" ? navigatedItemId : null}
             onClearNavigatedItem={() => setNavigatedItemId(null)}
             onSetInitialQuery={(query) => setInitialQuery({query, timestamp: Date.now()})}
             onSwitchToDecisionIntelligence={(query, tab, label, returnLabel) => {
@@ -1532,7 +1540,7 @@ export default function App() {
             industry={industry || ""}
             userId={userId || ""}
             clientName={companyName}
-            navigatedItemId={navigatedItemId}
+            navigatedItemId={activeTab === "foreward_outlook" ? navigatedItemId : null}
             onClearNavigatedItem={() => setNavigatedItemId(null)}
             onSwitchToDecisionIntelligence={(query, tab, label, returnLabel) => {
                 setInitialQuery({query, timestamp: Date.now()});
@@ -1550,7 +1558,7 @@ export default function App() {
             onReturn={handleReturn}
             clientId={clientId || undefined}
             clientName={companyName}
-            navigatedItemId={navigatedItemId}
+            navigatedItemId={activeTab === "competitive_radar" ? navigatedItemId : null}
             onClearNavigatedItem={() => setNavigatedItemId(null)}
             onSwitchToDecisionIntelligence={(query, tab, label, returnLabel) => {
               setInitialQuery({query, timestamp: Date.now()});
@@ -1564,7 +1572,7 @@ export default function App() {
             onReturn={handleReturn} 
             clientId={clientId || ""}
             userId={userId || ""}
-            navigatedItemId={navigatedItemId}
+            navigatedItemId={activeTab === "voice_of_customer" ? navigatedItemId : null}
             onClearNavigatedItem={() => setNavigatedItemId(null)}
           />
         )}

@@ -27,6 +27,7 @@ import {
   Layers
 } from "lucide-react";
 import { API_URL } from "../constants";
+import { savedItemIds, saveBookmark, removeBookmarkOfItem } from "../lib/bookmarksApi";
 
 interface VoiceOfMarketPaneProps {
   onReturn?: () => void;
@@ -454,9 +455,37 @@ export default function VoiceOfMarketPane({ onReturn, clientId, navigatedItemId,
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set());
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [hasReloaded, setHasReloaded] = useState(false);
   const [highlightedPostId, setHighlightedPostId] = useState<string | null>(null);
   const postRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  const triggerToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 3000);
+  };
+
+  const fetchBookmarks = useCallback(async () => {
+    try {
+      const idMap = await savedItemIds("vom");
+      const next = new Set<string>();
+      idMap.forEach((_bmId, itemId) => next.add(itemId));
+      setBookmarkedIds(next);
+    } catch (err) {
+      console.error("Error fetching Voice of Market bookmarks:", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchBookmarks();
+    const handleUpdate = () => {
+      fetchBookmarks();
+    };
+    window.addEventListener("bookmarks-updated", handleUpdate);
+    return () => window.removeEventListener("bookmarks-updated", handleUpdate);
+  }, [fetchBookmarks]);
 
   const fetchPosts = useCallback(async (isRetry = false) => {
     if (!clientId) {
@@ -542,13 +571,33 @@ export default function VoiceOfMarketPane({ onReturn, clientId, navigatedItemId,
     }
   };
 
-  const toggleBookmark = (id: string) => {
+  const toggleBookmark = async (id: string) => {
+    const wasBookmarked = bookmarkedIds.has(id);
     setBookmarkedIds(prev => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
+      if (wasBookmarked) next.delete(id);
       else next.add(id);
       return next;
     });
+
+    try {
+      if (wasBookmarked) {
+        await removeBookmarkOfItem("vom", id);
+        triggerToast("Bookmark removed");
+      } else {
+        await saveBookmark("vom", id);
+        triggerToast("Bookmark saved");
+      }
+    } catch (err) {
+      console.error("Error toggling Voice of Market bookmark:", err);
+      setBookmarkedIds(prev => {
+        const next = new Set(prev);
+        if (wasBookmarked) next.add(id);
+        else next.delete(id);
+        return next;
+      });
+      triggerToast("Could not save. Please try again.");
+    }
   };
 
   // Group posts by published_day
@@ -729,7 +778,7 @@ export default function VoiceOfMarketPane({ onReturn, clientId, navigatedItemId,
                               <img 
                                 src={imgUrl} 
                                 alt={file.file_name || "Attachment"} 
-                                className="w-full h-auto max-h-[600px] object-contain"
+                                className="w-full h-auto object-cover max-h-[480px]"
                                 onError={handleLinkExpiredOrError}
                               />
                             </div>
@@ -793,6 +842,14 @@ export default function VoiceOfMarketPane({ onReturn, clientId, navigatedItemId,
           </div>
         </div>
       </div>
+
+      {toastMessage && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] flex flex-col items-center gap-2 pointer-events-none">
+          <div className="bg-zinc-900 text-white text-[13px] px-4 py-2 rounded-full shadow-2xl flex items-center gap-3 pointer-events-auto animate-in fade-in slide-in-from-bottom-4 duration-300">
+            <span>{toastMessage}</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
