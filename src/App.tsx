@@ -1006,6 +1006,14 @@ export default function App() {
   const [userInitials, setUserInitials] = useState<string>("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isRecoveryFlow, setIsRecoveryFlow] = useState(() => window.location.hash.includes('access_token'));
+
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (hash.includes("error_code") || hash.includes("error=access_denied")) {
+      setLoginError("This link has expired or was already used. Please use Forgot password to get a new one.");
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
   const [creditUsage, setCreditUsage] = useState<{ used: number; total: number; remaining: number } | null>(null);
 
   const fetchCreditUsage = async () => {
@@ -1412,7 +1420,7 @@ export default function App() {
 
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail.trim(), {
-        redirectTo: `${window.location.origin}/#access_token=recovery`,
+        redirectTo: `${window.location.origin}/`,
       });
 
       if (error) throw error;
@@ -1678,11 +1686,7 @@ export default function App() {
       </div>
     );
   };
-  if (isRecoveryFlow) {
-    return <SetPasswordPane onDone={() => setIsRecoveryFlow(false)} />;
-  }
-
-  if (authLoading) {
+  if (authLoading && !isRecoveryFlow) {
     return (
       <div className="w-screen h-screen flex items-center justify-center bg-zinc-50">
         <Loader2 className="w-6 h-6 text-zinc-400 animate-spin" />
@@ -1712,7 +1716,9 @@ export default function App() {
       />
 
       <div className="flex-1 w-full flex overflow-hidden">
-        {!isLoggedIn ? (
+        {isRecoveryFlow ? (
+          <SetPasswordPane onDone={() => setIsRecoveryFlow(false)} />
+        ) : !isLoggedIn ? (
           activeTab === "support" ? (
             <div className="w-full h-full flex flex-col overflow-hidden bg-zinc-50">
               <SupportPane onReturn={() => setActiveTab("login")} />
