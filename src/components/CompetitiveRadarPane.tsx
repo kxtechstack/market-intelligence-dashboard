@@ -425,7 +425,6 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
   const [isSourcesExpanded, setIsSourcesExpanded] = useState<boolean>(true);
   const [activeDetailTab, setActiveDetailTab] = useState<string>("insights");
   const [selectedSignalId, setSelectedSignalId] = useState<string | null>(null);
-  const [expandedQuotesSignalIds, setExpandedQuotesSignalIds] = useState<Record<string, boolean>>({});
 
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
@@ -474,7 +473,6 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
     setSelectedLiveCard(null);
     setSelectedItem(null);
     setSelectedSignalId(null);
-    setExpandedQuotesSignalIds({});
   };
 
   useEffect(() => {
@@ -828,7 +826,6 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
     setSelectedLiveCard(card);
     setSelectedSignalId(focusSignalId);
     setSelectedItem(null);
-    setExpandedQuotesSignalIds({});
 
     setTimeout(() => {
       const el = document.getElementById(`change-card-${card.id}`);
@@ -1076,7 +1073,6 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
     if (target) {
       setSelectedLiveCard(target);
       setSelectedSignalId(null);
-      setExpandedQuotesSignalIds({});
     }
   };
 
@@ -1568,7 +1564,6 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
                                   setSelectedLiveCard(card);
                                   setSelectedSignalId(null);
                                   setSelectedItem(null);
-                                  setExpandedQuotesSignalIds({});
                                 }}
                                 className={"px-4 py-1.5 transition-colors flex items-start justify-between gap-4 pl-6 cursor-pointer group " + (
                                   isSelected
@@ -1917,40 +1912,6 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
                                   <Share2 className="w-2.5 h-2.5" />
                                 </a>
                               </div>
-
-                              {Array.isArray(sig.key_facts) && sig.key_facts.length > 0 && (
-                                <div className="flex flex-col gap-1.5 mt-0.5">
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      const signalKey = sig.id || String(index);
-                                      setExpandedQuotesSignalIds((prev) => ({
-                                        ...prev,
-                                        [signalKey]: !prev[signalKey],
-                                      }));
-                                    }}
-                                    className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 hover:text-zinc-800 transition-colors cursor-pointer select-none self-start"
-                                  >
-                                    <span>Quotes from the source ({sig.key_facts.length})</span>
-                                    {expandedQuotesSignalIds[sig.id || String(index)] ? (
-                                      <ChevronUp className="w-3 h-3 text-zinc-400" />
-                                    ) : (
-                                      <ChevronDown className="w-3 h-3 text-zinc-400" />
-                                    )}
-                                  </button>
-
-                                  {expandedQuotesSignalIds[sig.id || String(index)] && (
-                                    <div className="flex flex-col gap-1.5 border-l-2 border-zinc-300 pl-3 py-1 my-0.5 bg-zinc-50/50 rounded-r">
-                                      {sig.key_facts.map((fact, fIdx) => (
-                                        <p key={fIdx} className="text-[11.5px] italic text-zinc-600 leading-snug">
-                                          &ldquo;{fact}&rdquo;
-                                        </p>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
                             </div>
                           )}
                         </div>
@@ -2357,40 +2318,6 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
                                     <Share2 className="w-2.5 h-2.5" />
                                   </a>
                                 </div>
-
-                                {Array.isArray(sig.key_facts) && sig.key_facts.length > 0 && (
-                                  <div className="flex flex-col gap-1.5 mt-0.5">
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        const qKey = `shift-${index}`;
-                                        setExpandedQuotesSignalIds((prev) => ({
-                                          ...prev,
-                                          [qKey]: !prev[qKey],
-                                        }));
-                                      }}
-                                      className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 hover:text-zinc-800 transition-colors cursor-pointer select-none self-start"
-                                    >
-                                      <span>Quotes from the source ({sig.key_facts.length})</span>
-                                      {expandedQuotesSignalIds[`shift-${index}`] ? (
-                                        <ChevronUp className="w-3 h-3 text-zinc-400" />
-                                      ) : (
-                                        <ChevronDown className="w-3 h-3 text-zinc-400" />
-                                      )}
-                                    </button>
-
-                                    {expandedQuotesSignalIds[`shift-${index}`] && (
-                                      <div className="flex flex-col gap-1.5 border-l-2 border-zinc-300 pl-3 py-1 my-0.5 bg-zinc-50/50 rounded-r">
-                                        {sig.key_facts.map((fact, fIdx) => (
-                                          <p key={fIdx} className="text-[11.5px] italic text-zinc-600 leading-snug">
-                                            &ldquo;{fact}&rdquo;
-                                          </p>
-                                        ))}
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
                               </div>
                             )}
                           </div>
