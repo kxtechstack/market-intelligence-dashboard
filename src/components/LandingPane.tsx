@@ -81,25 +81,21 @@ interface ChatSession {
   messages: ChatMessage[];
 }
 
-interface QuestionLibraryItem {
-  id: string;
-  category: "Decision Intelligence" | "Inference" | "List";
-  title: string;
+interface SuggestedNextQuestion {
   question: string;
-  description?: string;
+  kind?: string;
 }
 
-const ICON_MAP: Record<string, any> = {
-  Microscope, ShieldCheck, TrendingUp, Globe, Sparkles, Package,
-  Users, Scale, Briefcase, Cpu, FileText, BarChart2, LineChart,
-  PieChart, Layers, Target, Zap, Compass,
-};
-
-const CATEGORY_TO_TAB: Record<string, "Decision Intelligence" | "Inference" | "List"> = {
-  "decision": "Decision Intelligence",
-  "inference": "Inference",
-  "list": "List",
-};
+interface QuestionLibraryItem {
+  id: string;
+  category: string;
+  title?: string;
+  question: string;
+  description?: string;
+  icon_name?: string | null;
+  area?: string | null;
+  item_id?: string | null;
+}
 
 const STAGED_LOADING_MESSAGES = [
   "Understanding your question…",
@@ -111,10 +107,14 @@ const STAGED_LOADING_MESSAGES = [
 ];
 
 interface HomePrompt {
+  id?: string;
+  category?: string;
   icon_name?: string | null;
-  title: string;
+  title?: string;
   description?: string | null;
   question: string;
+  area?: string | null;
+  item_id?: string | null;
 }
 
 interface SubSignal {
@@ -726,8 +726,13 @@ export default function LandingPane({
   const [filterCategory, setFilterCategory] = useState("All");
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
   const [showQuestionLibraryModal, setShowQuestionLibraryModal] = useState(false);
-  const [selectedLibraryTab, setSelectedLibraryTab] = useState<"Decision Intelligence" | "Inference" | "List">("Decision Intelligence");
+  const [libraryLoading, setLibraryLoading] = useState(true);
   const [librarySearchQuery, setLibrarySearchQuery] = useState("");
+  const [replySuggestions, setReplySuggestions] = useState<{
+    messageId: string;
+    questions: SuggestedNextQuestion[];
+  } | null>(null);
+  const suggestionsSeqRef = useRef(0);
 
   const [dailyHighlights, setDailyHighlights] = useState<DailyHighlightsData | null>(null);
   const [highlightsLoading, setHighlightsLoading] = useState(true);
@@ -846,7 +851,11 @@ export default function LandingPane({
         if (homeRes.ok) {
           const data = await homeRes.json();
           const qs = data.questions || data || [];
-          if (Array.isArray(qs)) setHomeQuestions(qs);
+          if (Array.isArray(qs)) {
+            setHomeQuestions(
+              qs.filter((q: any) => q && typeof q.question === "string" && q.question.trim())
+            );
+          }
         }
 
         if (libRes.ok) {
@@ -854,13 +863,18 @@ export default function LandingPane({
           const qs = data.questions || data || [];
           if (Array.isArray(qs)) {
             setLibraryQuestions(
-              qs.map((q: any) => ({
-                id: q.id || Math.random().toString(36).substring(2),
-                category: CATEGORY_TO_TAB[q.category] ?? "Decision Intelligence",
-                title: q.title || q.question,
-                question: q.question,
-                description: q.description ?? undefined,
-              }))
+              qs
+                .filter((q: any) => q && typeof q.question === "string" && q.question.trim())
+                .map((q: any, idx: number) => ({
+                  id: q.id || `${idx}-${Math.random().toString(36).substring(2)}`,
+                  category: typeof q.category === "string" ? q.category : "",
+                  title: q.title,
+                  question: q.question,
+                  description: q.description ?? undefined,
+                  icon_name: q.icon_name ?? null,
+                  area: q.area ?? null,
+                  item_id: q.item_id ?? null,
+                }))
             );
           }
         }
@@ -870,6 +884,8 @@ export default function LandingPane({
         } else {
           console.warn("[DI] Unable to load suggested questions", e);
         }
+      } finally {
+        setLibraryLoading(false);
       }
     })();
   }, []);
@@ -1042,6 +1058,32 @@ const DecisionChart: React.FC<{
   );
 };
 
+  const fetchReplySuggestions = async (
+    conversationId: string,
+    requestId: string,
+    messageId: string,
+    seq: number
+  ) => {
+    if (!conversationId || !requestId) return;
+    try {
+      const res = await diFetch(
+        `/dynamic-rag/conversations/${encodeURIComponent(conversationId)}/suggestions?requestId=${encodeURIComponent(requestId)}`
+      );
+      if (!res.ok || suggestionsSeqRef.current !== seq) return;
+      const data = await res.json().catch(() => null);
+      if (!data || suggestionsSeqRef.current !== seq) return;
+      const qs = Array.isArray(data.questions) ? data.questions : [];
+      const valid = qs.filter(
+        (s: any) => s && typeof s.question === "string" && s.question.trim()
+      );
+      if (valid.length > 0) {
+        setReplySuggestions({ messageId, questions: valid });
+      }
+    } catch {
+      // Empty list or error: show nothing
+    }
+  };
+
   const handleSend = async (textToSend?: string) => {
     const query = (textToSend || input).trim();
     if (!query || loading) return;
@@ -1073,6 +1115,9 @@ const DecisionChart: React.FC<{
       setInput("");
       return;
     }
+
+    const requestSeq = ++suggestionsSeqRef.current;
+    setReplySuggestions(null);
 
     const userMessage: ChatMessage = {
       id: typeof crypto.randomUUID === "function" ? crypto.randomUUID() : Math.random().toString(36).substring(2),
@@ -1148,6 +1193,12 @@ const DecisionChart: React.FC<{
 
       setMessages((prev) => [...prev.filter((m) => m.id !== modelId), initialModelMessage]);
 
+      const replyConvId = data.conversation_id || currentConversationId;
+      const replyReqId = data.request_id;
+      if (replyConvId && replyReqId) {
+        fetchReplySuggestions(replyConvId, replyReqId, modelId, requestSeq);
+      }
+
       if (tokens.length === 0) {
         setLoading(false);
         loadConversations();
@@ -1216,6 +1267,8 @@ const DecisionChart: React.FC<{
   };
 
   const handleSelectSession = async (session: ChatSession) => {
+    const openSeq = ++suggestionsSeqRef.current;
+    setReplySuggestions(null);
     setShowPreviousChatsModal(false);
     setActiveSessionId(session.id);
     setCurrentConversationId(session.id);
@@ -1231,6 +1284,26 @@ const DecisionChart: React.FC<{
           timestamp: new Date(m.created_at || Date.now()),
         }));
         setMessages(hydrated);
+        const lastRaw = [...msgs].reverse().find((m: any) => m.role !== "user");
+        const lastHydrated = [...hydrated].reverse().find((m) => m.role === "model");
+        if (lastRaw && lastHydrated) {
+          const cachedSuggestions = lastRaw.payload?.suggestions;
+          if (Array.isArray(cachedSuggestions)) {
+            const valid = cachedSuggestions.filter(
+              (s: any) => s && typeof s.question === "string" && s.question.trim()
+            );
+            if (valid.length > 0) {
+              setReplySuggestions({ messageId: lastHydrated.id, questions: valid });
+            }
+          } else if (typeof lastRaw.request_id === "string" && lastRaw.request_id.trim()) {
+            fetchReplySuggestions(
+              session.id,
+              lastRaw.request_id.trim(),
+              lastHydrated.id,
+              openSeq
+            );
+          }
+        }
         return;
       }
       setMessages([]);
@@ -1254,6 +1327,8 @@ const DecisionChart: React.FC<{
       await diFetch(`/dynamic-rag/conversations/${sessionId}`, { method: 'DELETE' });
       setPreviousSessions(prev => prev.filter(s => s.id !== sessionId));
       if (activeSessionId === sessionId || currentConversationId === sessionId) {
+        suggestionsSeqRef.current += 1;
+        setReplySuggestions(null);
         setMessages([]);
         setActiveSessionId(null);
         setCurrentConversationId(null);
@@ -1273,6 +1348,8 @@ const DecisionChart: React.FC<{
   };
 
   const handleNewChat = () => {
+    suggestionsSeqRef.current += 1;
+    setReplySuggestions(null);
     setMessages([]);
     setActiveSessionId(null);
     setCurrentConversationId(null);
@@ -1535,8 +1612,8 @@ const DecisionChart: React.FC<{
               {messages.map((msg, msgIndex) => (
                 <div
                   key={msg.id}
-                  className={`flex ${
-                    msg.role === "user" ? "justify-end" : "justify-start"
+                  className={`flex flex-col ${
+                    msg.role === "user" ? "items-end" : "items-start"
                   }`}
                 >
 
@@ -1836,6 +1913,31 @@ const DecisionChart: React.FC<{
                     )}
                   </div>
 
+                  {msgIndex === messages.length - 1 &&
+                    msg.role === "model" &&
+                    !msg.isStreaming &&
+                    replySuggestions?.messageId === msg.id &&
+                    replySuggestions.questions.length > 0 && (
+                      <div className="mt-2.5 max-w-[92%] w-full flex flex-col items-start gap-1.5">
+                        <div className="text-[11px] text-zinc-400 font-sans">
+                          Suggested questions
+                        </div>
+                        <div className="flex flex-col items-start gap-1.5 w-full">
+                          {replySuggestions.questions.map((s, sIdx) => (
+                            <button
+                              key={sIdx}
+                              type="button"
+                              onClick={() => handleSend(s.question)}
+                              disabled={loading}
+                              className="inline-flex items-center gap-2 text-left px-3 py-1.5 rounded-[6px] border border-zinc-200/90 bg-white hover:border-[#2d39d2] hover:bg-purple-50/20 text-[12px] text-zinc-700 hover:text-[#2d39d2] transition-colors cursor-pointer disabled:opacity-50 max-w-full"
+                            >
+                              <CornerDownRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                              <span className="leading-snug">{s.question}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                 </div>
               ))}
@@ -2067,9 +2169,6 @@ const DecisionChart: React.FC<{
                 <h2 className="text-xl md:text-2xl font-sans font-medium text-zinc-900 tracking-tight">
                   Question Library
                 </h2>
-                <p className="text-[11px] text-zinc-500 font-sans mt-0.5">
-                  Select a question to evaluate decision pathways, market inferences, or strategic lists.
-                </p>
               </div>
 
               <div className="flex items-center gap-3">
@@ -2095,34 +2194,10 @@ const DecisionChart: React.FC<{
               </div>
             </div>
 
-            {/* 3 Categorized Tabs Header */}
-            <div className="px-6 border-b border-zinc-100 bg-zinc-50/50 flex items-center gap-2 shrink-0 pt-2">
-              {(["Decision Intelligence", "Inference", "List"] as const).map((tab) => {
-                const isActive = selectedLibraryTab === tab;
-                const count = libraryQuestions.filter((q) => q.category === tab).length;
-                return (
-                  <button
-                    key={tab}
-                    onClick={() => setSelectedLibraryTab(tab)}
-                    className={`px-4 py-2 text-[12px] font-sans font-medium transition-all border-b-2 cursor-pointer flex items-center gap-2 ${
-                      isActive
-                        ? "border-[#2d39d2] text-[#2d39d2] bg-white rounded-t-[4px]"
-                        : "border-transparent text-zinc-500 hover:text-zinc-800 hover:border-zinc-200"
-                    }`}
-                  >
-                    <span>{tab}</span>
-                    <span className={`px-1.5 py-0.2 text-[10px] rounded-full ${isActive ? "bg-[#2d39d2]/10 text-[#2d39d2]" : "bg-zinc-200/60 text-zinc-600"}`}>
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
             {/* Modal Body / Questions List */}
             <div className="flex-1 overflow-y-auto px-6 py-4">
               {(() => {
-                if (libraryQuestions.length === 0) {
+                if (libraryLoading) {
                   return (
                     <div className="text-center py-12 text-zinc-400 text-[11px] font-sans">
                       Loading questions…
@@ -2130,43 +2205,66 @@ const DecisionChart: React.FC<{
                   );
                 }
 
+                if (libraryQuestions.length === 0) {
+                  return (
+                    <div className="text-center py-12 text-zinc-400 text-[12px] font-sans">
+                      No suggested questions yet. Ask anything about your market.
+                    </div>
+                  );
+                }
+
+                const qLower = librarySearchQuery.trim().toLowerCase();
                 const filtered = libraryQuestions.filter((q) => {
-                  const matchesTab = q.category === selectedLibraryTab;
-                  const matchesSearch =
-                    q.question.toLowerCase().includes(librarySearchQuery.toLowerCase()) ||
-                    q.title.toLowerCase().includes(librarySearchQuery.toLowerCase());
-                  return matchesTab && matchesSearch;
+                  if (!qLower) return true;
+                  return (
+                    (q.question || "").toLowerCase().includes(qLower) ||
+                    (q.category || "").toLowerCase().includes(qLower)
+                  );
                 });
 
                 if (filtered.length === 0) {
                   return (
                     <div className="text-center py-12 text-zinc-400 text-[11px] font-sans">
-                      No questions found matching "{librarySearchQuery}" in {selectedLibraryTab}.
+                      No questions found matching "{librarySearchQuery}".
                     </div>
                   );
                 }
 
+                const visible = filtered.slice(0, 30);
+                const half = Math.ceil(visible.length / 2);
+                const leftCol = visible.slice(0, half);
+                const rightCol = visible.slice(half);
+                const renderQuestionCard = (item: QuestionLibraryItem) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setShowQuestionLibraryModal(false);
+                      handleSend(item.question);
+                    }}
+                    className="w-full text-left p-3 border border-zinc-200/90 hover:border-[#2d39d2] rounded-[4px] bg-white hover:bg-purple-50/20 transition-all cursor-pointer group flex flex-col justify-center"
+                  >
+                    {item.category && (
+                      <span className="text-[10.5px] font-sans text-zinc-400">
+                        {item.category}
+                      </span>
+                    )}
+                    <p className="text-[12.5px] font-sans text-zinc-800 font-medium group-hover:text-black mt-0.5 leading-snug">
+                      {item.question}
+                    </p>
+                  </button>
+                );
+
                 return (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {filtered.map((item) => (
-                      <div
-                        key={item.id}
-                        onClick={() => {
-                          setShowQuestionLibraryModal(false);
-                          handleSend(item.question);
-                        }}
-                        className="p-2.5 border border-zinc-200/90 hover:border-[#2d39d2] rounded-[4px] bg-white hover:bg-purple-50/20 transition-all cursor-pointer group flex flex-col justify-center"
-                      >
-                        <div>
-                          <span className="text-[10px] font-sans font-medium text-[#2d39d2] uppercase tracking-wider">
-                            {item.title}
-                          </span>
-                          <p className="text-[12px] font-sans text-zinc-800 font-medium group-hover:text-black mt-0.5 leading-snug">
-                            "{item.question}"
-                          </p>
-                        </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+                    <div className="flex flex-col gap-2.5 min-w-0">
+                      {leftCol.map(renderQuestionCard)}
+                    </div>
+                    {rightCol.length > 0 && (
+                      <div className="flex flex-col gap-2.5 min-w-0">
+                        {rightCol.map(renderQuestionCard)}
                       </div>
-                    ))}
+                    )}
                   </div>
                 );
               })()}
