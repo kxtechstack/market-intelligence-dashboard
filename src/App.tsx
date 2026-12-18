@@ -196,19 +196,20 @@ const GLOBAL_SEARCH_MODULES: GlobalSearchModuleConfig[] = [
   {
     id: "find_opportunities",
     label: "Find Opportunities",
-    desc: "Market disruption scans and growth vectors",
+    desc: "Companies likely to buy from you now, found from the news",
     icon: Search,
-    unit: "signals",
+    unit: "opportunities",
     count: {
-      table: "",
+      table: "opp_opportunities",
     },
     search: {
-      table: "",
-      columns: [],
-      select: "",
-      titleField: "",
-      dateColumn: "",
-      fallbackTitle: "",
+      table: "opp_opportunities",
+      columns: ["headline", "company_name"],
+      select: "id, headline, summary, latest_event_date",
+      titleField: "headline",
+      summaryField: "summary",
+      dateColumn: "latest_event_date",
+      fallbackTitle: "Opportunity",
     },
   },
   {
@@ -1560,7 +1561,15 @@ export default function App() {
 
         {/* Transient / Light Panes */}
         {activeTab === "latest" && <LatestPane onReturn={handleReturn} />}
-        {activeTab === "find_opportunities" && <FindOpportunitiesPane onReturn={handleReturn} />}
+        {activeTab === "find_opportunities" && (
+          <FindOpportunitiesPane
+            onReturn={handleReturn}
+            clientId={clientId || ""}
+            userId={userId || ""}
+            navigatedItemId={activeTab === "find_opportunities" ? navigatedItemId : null}
+            onClearNavigatedItem={() => setNavigatedItemId(null)}
+          />
+        )}
         {activeTab === "competitive_radar" && (
           <CompetitiveRadarPane 
             onReturn={handleReturn}

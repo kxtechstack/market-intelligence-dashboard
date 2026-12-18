@@ -1,7 +1,6 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
-  ArrowLeft,
   ArrowUpRight,
   Bookmark,
   Briefcase,
@@ -19,6 +18,7 @@ import {
   HardHat,
   HeartPulse,
   Landmark,
+  Loader2,
   Minus,
   Mountain,
   Package,
@@ -39,53 +39,76 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { API_URL } from "../constants";
+import { supabase } from "../lib/supabase";
 
 interface FindOpportunitiesPaneProps {
   onReturn?: () => void;
+  clientId?: string;
+  userId?: string;
+  navigatedItemId?: string | null;
+  onClearNavigatedItem?: () => void;
 }
 
 interface OpportunityItem {
   id: string;
   date: string; // YYYY-MM-DD
   company: string;
-  industry: string;
+  industry: string | null;
+  country: string | null;
   category: string;
   headline: string;
+  summary?: string | null;
+  fitReason?: string | null;
+  signalCount?: number | null;
+  status: "new" | "unread" | "opened" | string;
 }
 
 interface SignalEntry {
+  id?: string;
   date: string;
-  tag: string;
+  tag: string | null;
   title: string;
-  description: string;
+  description: string | null;
+  url?: string | null;
+  source?: string | null;
+  moreLinks?: any[];
 }
 
 interface SimilarCompany {
   name: string;
-  industry: string;
-  reason: string;
+  industry?: string | null;
+  reason?: string | null;
 }
 
-interface CompanyProfile {
-  name: string;
-  overview: string;
+interface OpportunityDetail {
+  id: string;
+  status: "new" | "unread" | "opened" | string;
+  company: {
+    name: string;
+    overview: string | null;
+  };
   opportunity: {
-    tag: string;
-    detectedDate: string;
-    headline: string;
-    summary: string;
+    tag: string | null;
+    detectedDate: string | null;
+    headline: string | null;
+    summary: string | null;
+    fitReason: string | null;
+    advice: string | null;
+    signalCount?: number | null;
   };
   about: {
-    hq: string;
-    revenue: string;
-    employees: string;
-    ceo: string;
-    website: string;
-    founded: string;
-    industry: string;
-    companyType: string;
-  };
+    hq?: string | null;
+    revenue?: string | null;
+    employees?: string | null;
+    ceo?: string | null;
+    website?: string | null;
+    founded?: string | null;
+    industry?: string | null;
+    companyType?: string | null;
+  } | null;
   signals: SignalEntry[];
+  similarCompanies: SimilarCompany[];
 }
 
 const OPPORTUNITY_CATEGORIES = [
@@ -103,7 +126,17 @@ const OPPORTUNITY_CATEGORIES = [
   "Business Performance",
 ];
 
-function getIndustryIcon(industry: string) {
+const TIMEFRAME_OPTIONS: Array<{ label: string; days: string }> = [
+  { label: "All time", days: "all" },
+  { label: "Last 14 days", days: "14" },
+  { label: "Last 30 days", days: "30" },
+  { label: "Last 60 days", days: "60" },
+  { label: "Last 90 days", days: "90" },
+];
+
+const DEFAULT_TIMEFRAME = "Last 90 days";
+
+function getIndustryIcon(industry: string | null | undefined) {
   const cls = "w-3.5 h-3.5 text-zinc-500";
   switch (industry) {
     case "Mining":
@@ -170,1175 +203,223 @@ function getIndustryIcon(industry: string) {
   }
 }
 
-const NIMBUS_PAY_SIGNALS: SignalEntry[] = [
-  {
-    date: "9 Nov 2026",
-    tag: "Fundraising",
-    title: "Closes USD 28M Series B led by a regional fund",
-    description:
-      "Nimbus Pay announced a USD 28M Series B, bringing total funding to about USD 41M. The company says the money will go into GCC expansion, product development and a larger commercial team. Fresh capital at this stage usually unlocks budget for new vendors, data providers and partners within the next one to three months. It is the strongest buying trigger in this feed, so reach out soon and refer to the round.",
-  },
-  {
-    date: "2 Nov 2026",
-    tag: "Key hire",
-    title: "Hires VP Partnerships from a global payments firm",
-    description:
-      "The new VP spent several years building bank and network partnerships at a global payments company. The hire suggests Nimbus Pay is moving from direct sales to a partner-led channel. A new leader typically reviews existing tools and relationships in the first 90 days. This is a good moment to introduce your offer as a way to speed up partner onboarding.",
-  },
-  {
-    date: "21 Oct 2026",
-    tag: "Expansion",
-    title: "Applies for a UAE payments licence",
-    description:
-      "A regulatory filing shows an application for a payments licence in the UAE, which would be the company's second market after Saudi Arabia. Licensing usually comes with compliance, risk and local banking needs. Expect hiring of a UAE team and vendor selection to start before the licence is granted, so early conversations can shape those choices.",
-  },
-  {
-    date: "8 Oct 2026",
-    tag: "Partnership",
-    title: "Integrates with a national payment network",
-    description:
-      "Nimbus Pay completed an integration with a national payment network, giving merchants direct access to local rails. The company publicly invited ecosystem partners to build on its platform. Partners that add value for merchants, such as analytics, fraud tools or accounting, are likely to get a hearing. Mention the integration to show you follow their roadmap.",
-  },
-  {
-    date: "24 Sep 2026",
-    tag: "Product",
-    title: "Launches merchant lending in Saudi Arabia",
-    description:
-      "The new lending product lets merchants borrow against their payment volumes. This creates a fresh revenue line, but it also brings credit risk, collections and regulatory reporting needs the company did not have before. Vendors in risk scoring, data and compliance have a clear opening. The launch is also the reason behind the Series B round.",
-  },
-  {
-    date: "12 Aug 2026",
-    tag: "Key hire",
-    title: "Appoints Head of Risk",
-    description:
-      "The first dedicated risk leader joined ahead of the lending launch. The appointment shows risk management is now a funded priority, and new heads usually define their tooling and vendor shortlist early. Approach this person with specifics on how you reduce risk or speed up credit decisions, rather than a general introduction.",
-  },
-  {
-    date: "30 Jul 2026",
-    tag: "Expansion",
-    title: "Opens Dubai office",
-    description:
-      "A small Dubai office opened with local hiring under way for sales and operations. It was the first step toward the UAE licence application that followed in October. Teams in a new market often lack local contacts and data, which makes market intelligence, introductions and local partners especially valuable at this point.",
-  },
-  {
-    date: "15 Jul 2026",
-    tag: "Partnership",
-    title: "Signs a bank partnership for settlement",
-    description:
-      "A regional bank will handle settlement for Nimbus Pay merchants. Bank partnerships bring stricter security and audit requirements, and they signal that the company is becoming a more established player. It also suggests that more bank relationships may follow, which could open the door to joint opportunities.",
-  },
-  {
-    date: "2 Jun 2026",
-    tag: "Product",
-    title: "Releases a point-of-sale SDK",
-    description:
-      "The SDK targets developers and software vendors who want to embed payments in their own apps. It points to a platform strategy that depends on developer adoption and documentation. Companies that sell developer tooling, support or merchant onboarding services may find a natural fit, and the release gives you a concrete product to refer to.",
-  },
-  {
-    date: "19 May 2026",
-    tag: "Key hire",
-    title: "Hires CTO from a regional bank",
-    description:
-      "The new CTO comes from a regional bank with deep experience in core systems and security. The hire hints at a platform rebuild or a move to bank-grade infrastructure, probably in preparation for the lending launch. Technology buyers often review cloud, security and data vendors in their first year, so this is useful context for any technical pitch.",
-  },
-  {
-    date: "11 May 2026",
-    tag: "Product",
-    title: "Upgrades merchant settlement reporting dashboard",
-    description:
-      "Nimbus Pay introduced real-time reconciliation and settlement reporting exports for multi-branch retail merchants across Riyadh and Jeddah.",
-  },
-  {
-    date: "28 Apr 2026",
-    tag: "Partnership",
-    title: "Connects with regional e-commerce checkout platforms",
-    description:
-      "Added plug-and-play checkout integrations for SMB online storefronts to capture higher digital card acceptance volumes.",
-  },
-  {
-    date: "19 Apr 2026",
-    tag: "Expansion",
-    title: "Expands merchant onboarding team in Jeddah",
-    description:
-      "Added commercial field representatives covering hospitality and F&B merchants across the western province.",
-  },
-  {
-    date: "3 Apr 2026",
-    tag: "Key hire",
-    title: "Recruits Compliance Lead for GCC licensing",
-    description:
-      "Brought on an experienced regional fintech compliance officer to oversee regulatory audits and cross-border expansion readiness.",
-  },
-  {
-    date: "22 Mar 2026",
-    tag: "Product",
-    title: "Introduces instant digital wallet payouts",
-    description:
-      "Enabled instant payout transfers for eligible SMB merchants connected to domestic wallet rails.",
-  },
-];
-
-const SIMILAR_COMPANIES: SimilarCompany[] = [
-  {
-    name: "Tamara Labs",
-    industry: "Fintech",
-    reason: "Same sector, region and stage",
-  },
-  {
-    name: "Zayn Remit",
-    industry: "Fintech",
-    reason: "Same sector, payments focus",
-  },
-  {
-    name: "Qarn Finance",
-    industry: "Neo Banking",
-    reason: "Same sector and region",
-  },
-  {
-    name: "Wasl Credit",
-    industry: "Fintech",
-    reason: "Same sector, lending focus",
-  },
-  {
-    name: "Mizan Pay",
-    industry: "Fintech",
-    reason: "Same sector, merchant acquiring",
-  },
-  {
-    name: "Dirham Flow",
-    industry: "Payments",
-    reason: "Same sector and region",
-  },
-  {
-    name: "Noor Capital Tech",
-    industry: "Fintech",
-    reason: "Same sector, B2B lending",
-  },
-  {
-    name: "Alif Treasury",
-    industry: "Banking Tech",
-    reason: "Same region and stage",
-  },
-  {
-    name: "Riyadh Clear",
-    industry: "Payments",
-    reason: "Same sector, settlement focus",
-  },
-  {
-    name: "Safa Ledger",
-    industry: "Fintech",
-    reason: "Same sector, SMB focus",
-  },
-  {
-    name: "Kanz Wallet",
-    industry: "Neo Banking",
-    reason: "Same sector and region",
-  },
-  {
-    name: "Buraq Settlement",
-    industry: "Fintech",
-    reason: "Same sector, cross-border focus",
-  },
-];
-
-const NIMBUS_PAY_PROFILE: CompanyProfile = {
-  name: "Nimbus Pay",
-  overview:
-    "Nimbus Pay is a Riyadh-based payments company that provides card acceptance, digital wallets and settlement services to small and mid-sized merchants. Since 2019 it has grown across Saudi Arabia, and in 2026 it added merchant lending on top of its payments platform. Its customers are retailers, restaurants and online sellers, and it works with local banks and national payment networks. The company is now expanding into the UAE and the wider GCC.",
-  opportunity: {
-    tag: "Fundraising",
-    detectedDate: "Detected 9 Nov 2026",
-    headline: "Closes USD 28M Series B to scale merchant lending across the GCC",
-    summary:
-      "Nimbus Pay has raised a Series B led by a regional fund, following its lending launch in Saudi Arabia in September. The new capital is earmarked for GCC expansion and hiring. Companies in this phase typically review vendors, data providers and partners within 90 days. It fits your Fintech, GCC and funding-signal mandate.",
-  },
-  about: {
-    hq: "Riyadh, KSA",
-    revenue: "USD 18–25M",
-    employees: "180–220",
-    ceo: "[CEO NAME]",
-    website: "nimbuspay.example",
-    founded: "2019",
-    industry: "Fintech · Payments",
-    companyType: "Private",
-  },
-  signals: NIMBUS_PAY_SIGNALS,
-};
-
-const COMPANY_PROFILES: Record<string, CompanyProfile> = {
-  "Tamara Labs": {
-    name: "Tamara Labs",
-    overview:
-      "Tamara Labs builds merchant checkout financing, installment infrastructure and commercial settlement tools for enterprise and mid-market retailers across Saudi Arabia and the UAE. Founded in 2020, the platform serves omnichannel commerce brands and integrates directly with regional acquiring banks.",
-    opportunity: {
-      tag: "Expansion",
-      detectedDate: "Detected 6 Nov 2026",
-      headline: "Expands B2B merchant checkout suite into Bahrain and Kuwait",
-      summary:
-        "Tamara Labs has broadened its merchant checkout financing stack to cover regional distributors in Bahrain and Kuwait. Geographic rollouts at this scale typically trigger procurement for local KYC, credit bureau integrations and compliance tooling.",
-    },
-    about: {
-      hq: "Riyadh, KSA",
-      revenue: "USD 30–45M",
-      employees: "250–300",
-      ceo: "Tariq Al-Harbi",
-      website: "tamaralabs.example",
-      founded: "2020",
-      industry: "Fintech · Checkout",
-      companyType: "Private",
-    },
-    signals: [
-      {
-        date: "6 Nov 2026",
-        tag: "Expansion",
-        title: "Launches cross-border B2B checkout across Bahrain and Kuwait",
-        description:
-          "Tamara Labs opened onboarding for regional wholesale merchants with automated multi-currency settlement and local bank payout rails.",
-      },
-      {
-        date: "18 Oct 2026",
-        tag: "Key hire",
-        title: "Appoints VP of Enterprise Risk & Underwriting",
-        description:
-          "Hired a senior risk executive from a regional consumer bank to oversee merchant credit limits and automated fraud scoring.",
-      },
-      {
-        date: "29 Sep 2026",
-        tag: "Partnership",
-        title: "Signs acquiring integration with Gulf Commerce Bank",
-        description:
-          "Partnered with Gulf Commerce Bank to shorten T+1 merchant payouts for high-volume retail chains.",
-      },
-      {
-        date: "11 Aug 2026",
-        tag: "Product",
-        title: "Releases embedded invoice split API for ERP platforms",
-        description:
-          "Launched developer-ready REST endpoints allowing regional ERP providers to embed installment schedules directly inside checkout.",
-      },
-      {
-        date: "22 Jul 2026",
-        tag: "Fundraising",
-        title: "Secures USD 35M credit warehouse facility",
-        description:
-          "Closed a dedicated working capital warehouse facility to back higher merchant ticket sizes ahead of peak retail quarter.",
-      },
-    ],
-  },
-  "Zayn Remit": {
-    name: "Zayn Remit",
-    overview:
-      "Zayn Remit is a Dubai-based cross-border payments and FX settlement platform serving SME importers, logistics firms and marketplace payouts across MENA and South Asia. Its API connects domestic payment schemes with automated treasury hedging.",
-    opportunity: {
-      tag: "Product",
-      detectedDate: "Detected 4 Nov 2026",
-      headline: "Rolls out real-time corporate FX corridor between UAE and Saudi Arabia",
-      summary:
-        "Zayn Remit launched an instant AED-SAR corporate treasury rail aimed at mid-sized suppliers. The product push signals active investment in liquidity routing, AML screening and commercial sales coverage.",
-    },
-    about: {
-      hq: "Dubai, UAE",
-      revenue: "USD 12–18M",
-      employees: "90–120",
-      ceo: "Nadia Al-Mansoor",
-      website: "zaynremit.example",
-      founded: "2021",
-      industry: "Fintech · Cross-border",
-      companyType: "Private",
-    },
-    signals: [
-      {
-        date: "4 Nov 2026",
-        tag: "Product",
-        title: "Introduces instant AED-SAR supplier settlement corridor",
-        description:
-          "SME importers can now settle cross-border trade invoices in under 15 minutes with locked FX spreads.",
-      },
-      {
-        date: "14 Oct 2026",
-        tag: "Partnership",
-        title: "Integrates with regional trade finance portal",
-        description:
-          "Added one-click disbursement rails for verified logistics and customs clearing houses in Jebel Ali.",
-      },
-      {
-        date: "25 Sep 2026",
-        tag: "Key hire",
-        title: "Hires Head of Financial Crime Compliance",
-        description:
-          "Expanded compliance leadership to support higher corporate remittance volumes under UAE central bank oversight.",
-      },
-      {
-        date: "3 Aug 2026",
-        tag: "Expansion",
-        title: "Opens Riyadh commercial desk",
-        description:
-          "Established an on-the-ground sales team in Riyadh to sign Saudi wholesale distributors.",
-      },
-    ],
-  },
-  "Qarn Finance": {
-    name: "Qarn Finance",
-    overview:
-      "Qarn Finance operates a digital business banking platform tailored to growth-stage startups and mid-sized enterprises in the GCC. It combines multi-user corporate cards, automated expense controls and treasury yield accounts.",
-    opportunity: {
-      tag: "Key hire",
-      detectedDate: "Detected 1 Nov 2026",
-      headline: "Brings in Chief Product Officer to launch SME working capital cards",
-      summary:
-        "Qarn Finance appointed a former digital banking product head as CPO ahead of its corporate credit card launch. Leadership transitions at this stage often prompt fresh evaluations of card issuing processors and analytics vendors.",
-    },
-    about: {
-      hq: "Manama, Bahrain",
-      revenue: "USD 8–12M",
-      employees: "60–80",
-      ceo: "Faisal Al-Khalifa",
-      website: "qarnfinance.example",
-      founded: "2022",
-      industry: "Neo Banking",
-      companyType: "Private",
-    },
-    signals: [
-      {
-        date: "1 Nov 2026",
-        tag: "Key hire",
-        title: "Appoints Chief Product Officer from regional neobank",
-        description:
-          "Tasked with rolling out charge cards and automated cash-flow forecasting tools for GCC SMEs.",
-      },
-      {
-        date: "9 Oct 2026",
-        tag: "Product",
-        title: "Launches multi-entity treasury sweep accounts",
-        description:
-          "Finance teams can now consolidate idle balances across operating subsidiaries from one unified dashboard.",
-      },
-      {
-        date: "19 Sep 2026",
-        tag: "Partnership",
-        title: "Connects with cloud accounting suites across MENA",
-        description:
-          "Released bi-directional ledger sync for automated VAT categorization and month-end close.",
-      },
-      {
-        date: "5 Aug 2026",
-        tag: "Fundraising",
-        title: "Closes USD 14M Series A extension",
-        description:
-          "Existing institutional backers increased their stake to support regulatory licensing across additional GCC hubs.",
-      },
-    ],
-  },
-  "Wasl Credit": {
-    name: "Wasl Credit",
-    overview:
-      "Wasl Credit provides revenue-based financing and invoice factoring to digital merchants, F&B operators and B2B suppliers across Kuwait and Saudi Arabia. Its underwriting engine scores real-time POS and bank statement cash flows.",
-    opportunity: {
-      tag: "Fundraising",
-      detectedDate: "Detected 28 Oct 2026",
-      headline: "Raises USD 16M Series A to expand merchant cash-flow lending",
-      summary:
-        "Wasl Credit secured fresh equity financing to scale automated SME underwriting into Riyadh and Dammam. Teams scaling credit books typically seek alternative data feeds, open-banking aggregators and collections software.",
-    },
-    about: {
-      hq: "Kuwait City, Kuwait",
-      revenue: "USD 15–20M",
-      employees: "130–160",
-      ceo: "Omar Al-Sabah",
-      website: "waslcredit.example",
-      founded: "2020",
-      industry: "Fintech · Lending",
-      companyType: "Private",
-    },
-    signals: [
-      {
-        date: "28 Oct 2026",
-        tag: "Fundraising",
-        title: "Closes USD 16M Series A round",
-        description:
-          "Proceeds will fund automated credit-scoring expansion and commercial onboarding teams across KSA.",
-      },
-      {
-        date: "7 Oct 2026",
-        tag: "Product",
-        title: "Upgrades instant POS revenue-advance portal",
-        description:
-          "Merchants can receive automated working capital offers within two hours of connecting POS terminal feeds.",
-      },
-      {
-        date: "16 Sep 2026",
-        tag: "Partnership",
-        title: "Partners with national hospitality POS aggregator",
-        description:
-          "Embedded working capital offers inside restaurant management software covering over 3,500 outlets.",
-      },
-      {
-        date: "29 Jul 2026",
-        tag: "Key hire",
-        title: "Hires Head of Data Science",
-        description:
-          "Recruited a credit-modeling lead to expand alternative cash-flow underwriting signals.",
-      },
-    ],
-  },
-  "Mizan Pay": {
-    name: "Mizan Pay",
-    overview:
-      "Mizan Pay delivers merchant acquiring, QR terminal software and split-settlement infrastructure for multi-vendor marketplaces in Saudi Arabia.",
-    opportunity: {
-      tag: "Partnership",
-      detectedDate: "Detected 25 Oct 2026",
-      headline: "Integrates marketplace escrow rails with major logistics carriers",
-      summary:
-        "Mizan Pay expanded its escrow payout APIs to synchronize cash-on-delivery reconciliation with regional courier networks.",
-    },
-    about: {
-      hq: "Jeddah, KSA",
-      revenue: "USD 10–14M",
-      employees: "75–100",
-      ceo: "Salman Al-Ghamdi",
-      website: "mizanpay.example",
-      founded: "2021",
-      industry: "Fintech · Acquiring",
-      companyType: "Private",
-    },
-    signals: [
-      {
-        date: "25 Oct 2026",
-        tag: "Partnership",
-        title: "Launches courier cash-on-delivery reconciliation",
-        description:
-          "Automates daily payout matching for multi-vendor retail platforms across western and central KSA.",
-      },
-      {
-        date: "3 Oct 2026",
-        tag: "Product",
-        title: "Releases SoftPOS Android tap-to-pay app",
-        description:
-          "Enables delivery drivers and field sales reps to accept contactless cards directly on standard Android devices.",
-      },
-      {
-        date: "14 Aug 2026",
-        tag: "Key hire",
-        title: "Appoints Director of Merchant Growth",
-        description:
-          "Added commercial leadership focused on enterprise franchise networks.",
-      },
-    ],
-  },
-  "Dirham Flow": {
-    name: "Dirham Flow",
-    overview:
-      "Dirham Flow provides automated accounts payable, supplier disbursements and real-time liquidity visibility for mid-market enterprises across the UAE.",
-    opportunity: {
-      tag: "Product",
-      detectedDate: "Detected 20 Oct 2026",
-      headline: "Launches automated multi-bank payment orchestration hub",
-      summary:
-        "Dirham Flow introduced direct host-to-host connectivity for UAE corporate treasuries, creating alignment for ERP and risk partners.",
-    },
-    about: {
-      hq: "Abu Dhabi, UAE",
-      revenue: "USD 9–15M",
-      employees: "65–90",
-      ceo: "Rashed Al-Dhaheri",
-      website: "dirhamflow.example",
-      founded: "2021",
-      industry: "Payments",
-      companyType: "Private",
-    },
-    signals: [
-      {
-        date: "20 Oct 2026",
-        tag: "Product",
-        title: "Ships host-to-host corporate bank orchestration",
-        description:
-          "Consolidates vendor payment approvals and real-time balance feeds across six tier-one UAE banks.",
-      },
-      {
-        date: "27 Sep 2026",
-        tag: "Expansion",
-        title: "Expands ADGM engineering hub",
-        description:
-          "Added 20 platform engineers focused on ISO 20022 messaging and real-time reconciliation.",
-      },
-      {
-        date: "10 Aug 2026",
-        tag: "Partnership",
-        title: "Integrates with regional e-invoicing workflows",
-        description:
-          "Connected automated VAT validation checks prior to vendor batch releases.",
-      },
-    ],
-  },
-  "Noor Capital Tech": {
-    name: "Noor Capital Tech",
-    overview:
-      "Noor Capital Tech specializes in Shari'a-compliant B2B supply chain financing and receivables discounting for healthcare and industrial suppliers.",
-    opportunity: {
-      tag: "Fundraising",
-      detectedDate: "Detected 17 Oct 2026",
-      headline: "Secures USD 20M sukuk-backed lending facility",
-      summary:
-        "Noor Capital Tech expanded its balance sheet capacity to finance hospital and manufacturing supplier invoices across Saudi Arabia.",
-    },
-    about: {
-      hq: "Riyadh, KSA",
-      revenue: "USD 14–19M",
-      employees: "95–125",
-      ceo: "Majed Al-Qahtani",
-      website: "noorcaptech.example",
-      founded: "2020",
-      industry: "Fintech · B2B Lending",
-      companyType: "Private",
-    },
-    signals: [
-      {
-        date: "17 Oct 2026",
-        tag: "Fundraising",
-        title: "Closes USD 20M supply-chain liquidity facility",
-        description:
-          "Expands instant invoice discounting volume for tier-two medical and industrial vendors.",
-      },
-      {
-        date: "22 Sep 2026",
-        tag: "Partnership",
-        title: "Partners with national procurement exchange",
-        description:
-          "Embedded early-payment financing options directly inside digital purchase order workflows.",
-      },
-      {
-        date: "6 Aug 2026",
-        tag: "Key hire",
-        title: "Hires Chief Credit Officer",
-        description:
-          "Brings deep corporate banking underwriting expertise to oversee larger enterprise tickets.",
-      },
-    ],
-  },
-  "Alif Treasury": {
-    name: "Alif Treasury",
-    overview:
-      "Alif Treasury builds cash management, FX risk analytics and liquidity forecasting software for CFO teams at high-growth GCC companies.",
-    opportunity: {
-      tag: "Expansion",
-      detectedDate: "Detected 12 Oct 2026",
-      headline: "Opens Doha enterprise advisory office",
-      summary:
-        "Alif Treasury expanded commercial coverage into Qatar following strong adoption among regional holding groups.",
-    },
-    about: {
-      hq: "Dubai, UAE",
-      revenue: "USD 7–11M",
-      employees: "50–70",
-      ceo: "Karim Haddad",
-      website: "aliftreasury.example",
-      founded: "2022",
-      industry: "Banking Tech",
-      companyType: "Private",
-    },
-    signals: [
-      {
-        date: "12 Oct 2026",
-        tag: "Expansion",
-        title: "Establishes commercial presence in Doha",
-        description:
-          "Supporting treasury digitization projects across Qatari family conglomerates and logistics groups.",
-      },
-      {
-        date: "18 Sep 2026",
-        tag: "Product",
-        title: "Adds automated FX exposure sensitivity alerts",
-        description:
-          "Enables finance directors to simulate multi-currency payable shifts across GCC and USD pegs.",
-      },
-      {
-        date: "2 Aug 2026",
-        tag: "Key hire",
-        title: "Names Head of Enterprise Sales",
-        description:
-          "Recruited senior SaaS sales leadership to expand large-enterprise recurring contracts.",
-      },
-    ],
-  },
-  "Riyadh Clear": {
-    name: "Riyadh Clear",
-    overview:
-      "Riyadh Clear provides high-throughput clearing, automated chargeback dispute management and settlement reconciliation for payment facilitators.",
-    opportunity: {
-      tag: "Product",
-      detectedDate: "Detected 9 Oct 2026",
-      headline: "Launches automated merchant dispute & chargeback engine",
-      summary:
-        "Riyadh Clear rolled out machine-assisted representment tooling for Saudi acquirers and marketplaces.",
-    },
-    about: {
-      hq: "Riyadh, KSA",
-      revenue: "USD 11–16M",
-      employees: "80–105",
-      ceo: "Bandar Al-Otaibi",
-      website: "riyadhclear.example",
-      founded: "2020",
-      industry: "Payments",
-      companyType: "Private",
-    },
-    signals: [
-      {
-        date: "9 Oct 2026",
-        tag: "Product",
-        title: "Releases automated chargeback representment suite",
-        description:
-          "Cuts dispute response turnaround times by gathering order and delivery proofs automatically.",
-      },
-      {
-        date: "15 Sep 2026",
-        tag: "Partnership",
-        title: "Connects with three domestic acquiring processors",
-        description:
-          "Broadens automated T+0 settlement visibility across local debit schemes.",
-      },
-      {
-        date: "1 Aug 2026",
-        tag: "Key hire",
-        title: "Appoints VP of Platform Engineering",
-        description:
-          "Strengthening core settlement reliability ahead of holiday transaction peaks.",
-      },
-    ],
-  },
-  "Safa Ledger": {
-    name: "Safa Ledger",
-    overview:
-      "Safa Ledger combines automated bookkeeping, payroll disbursements and compliance filings for small businesses across Saudi Arabia and Oman.",
-    opportunity: {
-      tag: "Partnership",
-      detectedDate: "Detected 5 Oct 2026",
-      headline: "Partners with national SME bank to bundle payroll & payouts",
-      summary:
-        "Safa Ledger signed a distribution partnership embedding its salary-file automation into retail SME business accounts.",
-    },
-    about: {
-      hq: "Riyadh, KSA",
-      revenue: "USD 6–10M",
-      employees: "55–75",
-      ceo: "Lama Al-Zahrani",
-      website: "safaledger.example",
-      founded: "2021",
-      industry: "Fintech · SMB",
-      companyType: "Private",
-    },
-    signals: [
-      {
-        date: "5 Oct 2026",
-        tag: "Partnership",
-        title: "Bundles wage-protection disbursements with SME bank",
-        description:
-          "Gives over 25,000 small businesses one-click monthly payroll validation and bank transfer execution.",
-      },
-      {
-        date: "11 Sep 2026",
-        tag: "Product",
-        title: "Adds automated corporate VAT audit trails",
-        description:
-          "Links card receipts directly to invoice line items for instant tax inspection readiness.",
-      },
-      {
-        date: "29 Jul 2026",
-        tag: "Expansion",
-        title: "Enters Oman SME accounting market",
-        description:
-          "Localized payroll rules and Arabic/English invoice templates for Muscat merchants.",
-      },
-    ],
-  },
-  "Kanz Wallet": {
-    name: "Kanz Wallet",
-    overview:
-      "Kanz Wallet offers consumer and gig-economy stored-value wallets, instant peer transfers and merchant QR acceptance across Bahrain and UAE.",
-    opportunity: {
-      tag: "Key hire",
-      detectedDate: "Detected 1 Oct 2026",
-      headline: "Hires Chief Commercial Officer to grow merchant QR network",
-      summary:
-        "Kanz Wallet brought on a retail payments veteran to double physical store QR acceptance across high-footfall malls.",
-    },
-    about: {
-      hq: "Manama, Bahrain",
-      revenue: "USD 9–13M",
-      employees: "70–95",
-      ceo: "Yusuf Al-Doseri",
-      website: "kanzwallet.example",
-      founded: "2021",
-      industry: "Neo Banking",
-      companyType: "Private",
-    },
-    signals: [
-      {
-        date: "1 Oct 2026",
-        tag: "Key hire",
-        title: "Appoints Chief Commercial Officer",
-        description:
-          "Leading nationwide retail QR merchant acquisition and loyalty partner programs.",
-      },
-      {
-        date: "12 Sep 2026",
-        tag: "Product",
-        title: "Launches instant gig-worker payout cards",
-        description:
-          "Fleet drivers can access same-day earnings directly inside the Kanz mobile wallet.",
-      },
-      {
-        date: "24 Jul 2026",
-        tag: "Partnership",
-        title: "Joins regional telecom loyalty coalition",
-        description:
-          "Allows wallet holders to redeem telco points directly at partner checkout counters.",
-      },
-    ],
-  },
-  "Buraq Settlement": {
-    name: "Buraq Settlement",
-    overview:
-      "Buraq Settlement builds wholesale cross-border clearing and correspondent liquidity infrastructure for licensed money service businesses in MENA.",
-    opportunity: {
-      tag: "Expansion",
-      detectedDate: "Detected 27 Sep 2026",
-      headline: "Receives in-principle clearing approval in DIFC",
-      summary:
-        "Buraq Settlement passed a key regulatory milestone in Dubai to expand institutional B2B settlement corridors.",
-    },
-    about: {
-      hq: "Dubai, UAE",
-      revenue: "USD 14–21M",
-      employees: "85–115",
-      ceo: "Zaid Al-Sharif",
-      website: "buraqsettlement.example",
-      founded: "2019",
-      industry: "Fintech · Settlement",
-      companyType: "Private",
-    },
-    signals: [
-      {
-        date: "27 Sep 2026",
-        tag: "Expansion",
-        title: "Secures DIFC in-principle institutional clearing license",
-        description:
-          "Unlocks direct settlement onboarding for regional fintechs and licensed exchange houses.",
-      },
-      {
-        date: "4 Sep 2026",
-        tag: "Product",
-        title: "Releases 24/7 weekend liquidity netting API",
-        description:
-          "Reduces prefunding capital requirements for cross-border payment apps operating over regional weekends.",
-      },
-      {
-        date: "19 Jul 2026",
-        tag: "Key hire",
-        title: "Hires Head of Institutional Treasury",
-        description:
-          "Deepens bank correspondent coverage across Europe, GCC and South Asia.",
-      },
-    ],
-  },
-};
-
-const INITIAL_OPPORTUNITIES: OpportunityItem[] = [
-  // Nov 12, 2026 (5 opportunities)
-  {
-    id: "opp-1",
-    date: "2026-11-12",
-    company: "ABC Holdings",
-    industry: "Mining",
-    category: "Leadership & Hiring",
-    headline: "New CTO Appointed",
-  },
-  {
-    id: "opp-2",
-    date: "2026-11-12",
-    company: "IBM Tech",
-    industry: "Software",
-    category: "Facility Expansion",
-    headline: "New Data Center Buildout",
-  },
-  {
-    id: "opp-3",
-    date: "2026-11-12",
-    company: "Meridian Health Systems",
-    industry: "Healthcare",
-    category: "Technology Adoption",
-    headline: "Enterprise Cloud EHR Rollout",
-  },
-  {
-    id: "opp-4",
-    date: "2026-11-12",
-    company: "Nordic Grid Energy",
-    industry: "Energy & Utilities",
-    category: "Procurement & Tenders",
-    headline: "Grid Modernization RFP Issued",
-  },
-  {
-    id: "opp-5",
-    date: "2026-11-12",
-    company: "Cascade Retail Group",
-    industry: "Retail & E-Commerce",
-    category: "Strategic Initiatives",
-    headline: "Omnichannel Fulfillment Program",
-  },
-
-  // Nov 11, 2026 (6 opportunities)
-  {
-    id: "opp-6",
-    date: "2026-11-11",
-    company: "Vanguard Logistics",
-    industry: "Supply Chain",
-    category: "Geographic Expansion",
-    headline: "Southeast Asia Hub Opening",
-  },
-  {
-    id: "opp-7",
-    date: "2026-11-11",
-    company: "Kestrel Robotics",
-    industry: "Industrial Automation",
-    category: "Investments & Funding",
-    headline: "$120M Series C Growth Round",
-  },
-  {
-    id: "opp-8",
-    date: "2026-11-11",
-    company: "Solstice Financial",
-    industry: "Financial Services",
-    category: "M&A Activity",
-    headline: "Acquires CorePay Settlement Unit",
-  },
-  {
-    id: "opp-9",
-    date: "2026-11-11",
-    company: "Veridian Chemicals",
-    industry: "Chemicals & Materials",
-    category: "Facility Expansion",
-    headline: "Rotterdam Plant Capacity Doubling",
-  },
-  {
-    id: "opp-10",
-    date: "2026-11-11",
-    company: "Crestline Telecom",
-    industry: "Telecommunications",
-    category: "Contracts & Business Wins",
-    headline: "5G Core Upgrade Award",
-  },
-  {
-    id: "opp-11",
-    date: "2026-11-11",
-    company: "Harborview Shipping",
-    industry: "Maritime & Freight",
-    category: "Technology Adoption",
-    headline: "Fleet Telemetry Platform Deployment",
-  },
-
-  // Nov 10, 2026 (3 opportunities)
-  {
-    id: "opp-12",
-    date: "2026-11-10",
-    company: "Helios Semiconductors",
-    industry: "Semiconductors",
-    category: "Partnerships & Alliances",
-    headline: "Joint Silicon Foundry Alliance",
-  },
-  {
-    id: "opp-13",
-    date: "2026-11-10",
-    company: "Cobalt Defense Corp",
-    industry: "Aerospace & Defense",
-    category: "Contracts & Business Wins",
-    headline: "$85M Fleet Telemetry Contract",
-  },
-  {
-    id: "opp-14",
-    date: "2026-11-10",
-    company: "Aurelia BioSciences",
-    industry: "Biotechnology",
-    category: "Product Launches",
-    headline: "Next-Gen Diagnostics Suite Launch",
-  },
-
-  // Nov 9, 2026 (4 opportunities)
-  {
-    id: "opp-15",
-    date: "2026-11-09",
-    company: "Pinnacle Manufacturing",
-    industry: "Heavy Machinery",
-    category: "Business Performance",
-    headline: "Q3 Order Backlog Up 28%",
-  },
-  {
-    id: "opp-16",
-    date: "2026-11-09",
-    company: "Oakridge Construction",
-    industry: "Engineering & Construction",
-    category: "Procurement & Tenders",
-    headline: "Transit Corridor Contractor Bid",
-  },
-  {
-    id: "opp-17",
-    date: "2026-11-09",
-    company: "Zephyr Mobility",
-    industry: "Automotive & EV",
-    category: "Geographic Expansion",
-    headline: "Munich Commercial Sales Office",
-  },
-  {
-    id: "opp-18",
-    date: "2026-11-09",
-    company: "Sterling Wealth Partners",
-    industry: "Asset Management",
-    category: "Leadership & Hiring",
-    headline: "Appoints Head of Digital Platforms",
-  },
-
-  // Nov 6, 2026 (6 opportunities)
-  {
-    id: "opp-19",
-    date: "2026-11-06",
-    company: "Atlas Steelworks",
-    industry: "Metals & Mining",
-    category: "Strategic Initiatives",
-    headline: "Low-Carbon Smelting Transformation",
-  },
-  {
-    id: "opp-20",
-    date: "2026-11-06",
-    company: "Bluewater AgriTech",
-    industry: "Agriculture",
-    category: "Investments & Funding",
-    headline: "$45M Precision Farming Raise",
-  },
-  {
-    id: "opp-21",
-    date: "2026-11-06",
-    company: "Luminary Media Cloud",
-    industry: "Software",
-    category: "Product Launches",
-    headline: "Enterprise AI Compliance Module",
-  },
-  {
-    id: "opp-22",
-    date: "2026-11-06",
-    company: "Boreal Pulp & Paper",
-    industry: "Forestry & Packaging",
-    category: "Facility Expansion",
-    headline: "Bio-Packaging Mill Expansion",
-  },
-  {
-    id: "opp-23",
-    date: "2026-11-06",
-    company: "Horizon Rail Freight",
-    industry: "Transportation",
-    category: "M&A Activity",
-    headline: "Merges With Midwest Intermodal",
-  },
-  {
-    id: "opp-24",
-    date: "2026-11-06",
-    company: "Trident Cyber Defense",
-    industry: "Cybersecurity",
-    category: "Partnerships & Alliances",
-    headline: "Cloud Zero-Trust Channel Pact",
-  },
-
-  // Nov 4, 2026 (4 opportunities)
-  {
-    id: "opp-25",
-    date: "2026-11-04",
-    company: "Clearview Insurance",
-    industry: "Insurance",
-    category: "Technology Adoption",
-    headline: "Automated Claims Underwriting Engine",
-  },
-  {
-    id: "opp-26",
-    date: "2026-11-04",
-    company: "Monarch Hospitality",
-    industry: "Travel & Hospitality",
-    category: "Geographic Expansion",
-    headline: "12 New Properties in Japan",
-  },
-  {
-    id: "opp-27",
-    date: "2026-11-04",
-    company: "Keystone Pharma",
-    industry: "Pharmaceuticals",
-    category: "Leadership & Hiring",
-    headline: "New VP of Global Supply Chain",
-  },
-  {
-    id: "opp-28",
-    date: "2026-11-04",
-    company: "Vertex Power Systems",
-    industry: "Clean Energy",
-    category: "Contracts & Business Wins",
-    headline: "400MW Storage Supply Agreement",
-  },
-
-  // Nov 2, 2026 (3 opportunities)
-  {
-    id: "opp-29",
-    date: "2026-11-02",
-    company: "Granite Infrastructure",
-    industry: "Civil Engineering",
-    category: "Procurement & Tenders",
-    headline: "Port Electrification Equipment Tender",
-  },
-  {
-    id: "opp-30",
-    date: "2026-11-02",
-    company: "Apex Microelectronics",
-    industry: "Semiconductors",
-    category: "Business Performance",
-    headline: "Record Industrial Chip Revenue",
-  },
-  {
-    id: "opp-31",
-    date: "2026-11-02",
-    company: "Silverline Bancorp",
-    industry: "Banking",
-    category: "Strategic Initiatives",
-    headline: "Treasury API Modernization Plan",
-  },
-
-  // Oct 29, 2026 (5 opportunities)
-  {
-    id: "opp-32",
-    date: "2026-10-29",
-    company: "Delta Cold Storage",
-    industry: "Supply Chain",
-    category: "Facility Expansion",
-    headline: "Automated Cold Hub in Dallas",
-  },
-  {
-    id: "opp-33",
-    date: "2026-10-29",
-    company: "Orion Aerospace",
-    industry: "Aerospace & Defense",
-    category: "Partnerships & Alliances",
-    headline: "Avionics Co-Development Venture",
-  },
-  {
-    id: "opp-34",
-    date: "2026-10-29",
-    company: "Summit Food Brands",
-    industry: "Consumer Goods",
-    category: "M&A Activity",
-    headline: "Acquires Artisanal Beverage Line",
-  },
-  {
-    id: "opp-35",
-    date: "2026-10-29",
-    company: "Nimbus Cloud Systems",
-    industry: "Software",
-    category: "Investments & Funding",
-    headline: "$95M Infrastructure Debt Facility",
-  },
-  {
-    id: "opp-36",
-    date: "2026-10-29",
-    company: "Redwood Medical Devices",
-    industry: "MedTech",
-    category: "Product Launches",
-    headline: "FDA Clearance for Surgical Sensor",
-  },
-];
-
-function getSignalTagClass(tag: string) {
+function getSignalTagClass(tag: string | null | undefined) {
   switch (tag) {
     case "Fundraising":
+    case "Investments & Funding":
       return "bg-emerald-50 border border-emerald-200 text-emerald-800";
     case "Key hire":
+    case "Leadership & Hiring":
       return "bg-indigo-50 border border-indigo-200 text-indigo-800";
     case "Expansion":
+    case "Geographic Expansion":
+    case "Facility Expansion":
       return "bg-amber-50 border border-amber-200 text-amber-800";
     case "Partnership":
+    case "Partnerships & Alliances":
       return "bg-zinc-100 border border-zinc-200 text-zinc-700";
     case "Product":
+    case "Product Launches":
       return "bg-violet-50 border border-violet-200 text-violet-800";
     default:
       return "bg-zinc-100 border border-zinc-200 text-zinc-700";
   }
 }
 
-export default function FindOpportunitiesPane({ onReturn }: FindOpportunitiesPaneProps) {
+function isPresentFact(val: unknown): val is string {
+  if (val === null || val === undefined) return false;
+  const s = String(val).trim();
+  if (!s) return false;
+  const lower = s.toLowerCase();
+  if (
+    s === "-" ||
+    s === "—" ||
+    lower === "n/a" ||
+    lower === "na" ||
+    lower === "unknown" ||
+    lower === "null"
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function formatShortDate(dateStr: string | null | undefined): string {
+  if (!dateStr) return "";
+  const match = dateStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return dateStr;
+  const year = Number(match[1]);
+  const monthIdx = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const m = months[monthIdx];
+  if (!m || !day || !year) return dateStr;
+  return `${day} ${m} ${year}`;
+}
+
+function formatDetectedDate(dateStr: string | null | undefined): string {
+  if (!dateStr) return "";
+  const trimmed = dateStr.trim();
+  if (/^detected\s+/i.test(trimmed)) return trimmed;
+  const formatted = formatShortDate(trimmed);
+  return formatted ? `Detected ${formatted}` : "";
+}
+
+export default function FindOpportunitiesPane({
+  userId,
+  navigatedItemId,
+  onClearNavigatedItem,
+}: FindOpportunitiesPaneProps) {
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedTimeframe, setSelectedTimeframe] = useState<string>("All time");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [selectedTimeframe, setSelectedTimeframe] = useState<string>(DEFAULT_TIMEFRAME);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>("All");
-  const [selectedOpportunity, setSelectedOpportunity] = useState<OpportunityItem | null>(null);
-  const [companyHistory, setCompanyHistory] = useState<string[]>([]);
-  const [viewedIds, setViewedIds] = useState<Set<string>>(() => new Set());
-  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(() => new Set());
-  const [showAllSignals, setShowAllSignals] = useState(false);
-  const [showAllSimilar, setShowAllSimilar] = useState(false);
-  const [restorePromptItem, setRestorePromptItem] = useState<OpportunityItem | null>(null);
-  const [expandedDates, setExpandedDates] = useState<Record<string, boolean>>({});
-  const detailsViewportRef = useRef<HTMLDivElement | null>(null);
 
-  const latestOpportunityDate = useMemo(() => {
-    return INITIAL_OPPORTUNITIES.reduce((max, item) => (item.date > max ? item.date : max), "");
+  const [opportunities, setOpportunities] = useState<OpportunityItem[]>([]);
+  const [listLoading, setListLoading] = useState<boolean>(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [selectedOpportunity, setSelectedOpportunity] = useState<OpportunityItem | null>(null);
+  const [detailItem, setDetailItem] = useState<OpportunityDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState<boolean>(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+
+  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(() => new Set());
+  const [bookmarkUpdatingId, setBookmarkUpdatingId] = useState<string | null>(null);
+
+  const [showAllSignals, setShowAllSignals] = useState(false);
+  const [restorePromptItem, setRestorePromptItem] = useState<OpportunityItem | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const [expandedDates, setExpandedDates] = useState<Record<string, boolean>>({});
+
+  const detailsViewportRef = useRef<HTMLDivElement | null>(null);
+  const listReqSeqRef = useRef(0);
+  const detailReqSeqRef = useRef(0);
+
+  const oppFetch = useCallback(async (path: string, options: RequestInit = {}) => {
+    const {
+      data: { session },
+      error,
+    } = await supabase.auth.getSession();
+    if (error || !session || !session.access_token) {
+      throw new Error("User not authenticated or session expired.");
+    }
+    const res = await fetch(`${API_URL}${path}`, {
+      ...options,
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        "Content-Type": "application/json",
+        ...((options.headers as Record<string, string>) || {}),
+      },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) {
+      throw new Error(data.error || `Request failed (${res.status})`);
+    }
+    return data;
   }, []);
 
-  const getDefaultStatusTag = (dateStr: string): "New" | "Unread" => {
-    const refDateStr = latestOpportunityDate || new Date().toISOString().split("T")[0];
-    const [ry, rm, rd] = refDateStr.split("-").map(Number);
-    const [iy, im, id] = dateStr.split("-").map(Number);
-    if (!ry || !rm || !rd || !iy || !im || !id) return "Unread";
-    const refUtc = Date.UTC(ry, rm - 1, rd);
-    const itemUtc = Date.UTC(iy, im - 1, id);
-    const diffDays = Math.floor((refUtc - itemUtc) / (1000 * 60 * 60 * 24));
-    return diffDays < 2 ? "New" : "Unread";
-  };
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const activeDaysParam = useMemo(() => {
+    const found = TIMEFRAME_OPTIONS.find((tf) => tf.label === selectedTimeframe);
+    return found ? found.days : "90";
+  }, [selectedTimeframe]);
+
+  const activeTypeParam = useMemo(() => {
+    return selectedCategoryFilter === "All" ? "all" : selectedCategoryFilter;
+  }, [selectedCategoryFilter]);
+
+  const fetchList = useCallback(async () => {
+    const seq = ++listReqSeqRef.current;
+    setListLoading(true);
+    setErrorMessage(null);
+    try {
+      const params = new URLSearchParams({
+        days: activeDaysParam,
+        type: activeTypeParam,
+        search: debouncedSearch,
+      });
+      const data = await oppFetch(`/find-opportunities/list?${params.toString()}`);
+      if (listReqSeqRef.current !== seq) return;
+      setOpportunities(Array.isArray(data.items) ? data.items : []);
+    } catch (err: any) {
+      if (listReqSeqRef.current !== seq) return;
+      setOpportunities([]);
+      setErrorMessage(err?.message || "Failed to load opportunities.");
+    } finally {
+      if (listReqSeqRef.current === seq) {
+        setListLoading(false);
+      }
+    }
+  }, [activeDaysParam, activeTypeParam, debouncedSearch, oppFetch]);
+
+  useEffect(() => {
+    fetchList();
+  }, [fetchList, userId]);
+
+  const fetchBookmarks = useCallback(async () => {
+    try {
+      const data = await oppFetch(`/bookmarks?module=opportunities&idsOnly=1`);
+      const next = new Set<string>();
+      if (Array.isArray(data.itemIds)) {
+        for (const entry of data.itemIds) {
+          if (entry && entry.itemId) {
+            next.add(String(entry.itemId));
+          }
+        }
+      }
+      setBookmarkedIds(next);
+    } catch (err: any) {
+      console.error("Failed to fetch opportunity bookmarks:", err);
+    }
+  }, [oppFetch]);
+
+  useEffect(() => {
+    fetchBookmarks();
+    const handleUpdate = () => {
+      fetchBookmarks();
+    };
+    window.addEventListener("bookmarks-updated", handleUpdate);
+    return () => window.removeEventListener("bookmarks-updated", handleUpdate);
+  }, [fetchBookmarks, userId]);
 
   const hasActiveFilters = Boolean(
     searchQuery.trim() !== "" ||
-    selectedCategoryFilter !== "All" ||
-    selectedTimeframe !== "All time"
+      selectedCategoryFilter !== "All" ||
+      selectedTimeframe !== DEFAULT_TIMEFRAME
   );
 
   const resetFilters = () => {
     setSearchQuery("");
-    setSelectedTimeframe("All time");
+    setDebouncedSearch("");
+    setSelectedTimeframe(DEFAULT_TIMEFRAME);
     setSelectedCategoryFilter("All");
   };
 
   const filteredOpportunities = useMemo(() => {
-    let cutoffDateStr: string | null = null;
-    if (selectedTimeframe !== "All time") {
-      const match = selectedTimeframe.match(/\d+/);
-      if (match) {
-        const days = parseInt(match[0], 10);
-        if (!isNaN(days) && days > 0) {
-          const d = new Date();
-          d.setUTCDate(d.getUTCDate() - days);
-          cutoffDateStr = d.toISOString().split("T")[0];
-        }
-      }
-    }
-
     const q = searchQuery.trim().toLowerCase();
-
-    return INITIAL_OPPORTUNITIES.filter((item) => {
-      if (cutoffDateStr && item.date < cutoffDateStr) return false;
+    return opportunities.filter((item) => {
       if (selectedCategoryFilter !== "All" && item.category !== selectedCategoryFilter) return false;
       if (q) {
-        const hay = `${item.company} ${item.industry} ${item.category} ${item.headline}`.toLowerCase();
+        const hay = `${item.company || ""} ${item.industry || ""} ${item.country || ""} ${item.category || ""} ${item.headline || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [searchQuery, selectedTimeframe, selectedCategoryFilter]);
+  }, [opportunities, searchQuery, selectedCategoryFilter]);
 
   const formatDateHeader = (dateStr: string) => {
-    const parts = dateStr.split("-");
+    const parts = (dateStr || "").split("-");
     if (parts.length !== 3) return dateStr;
     const d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
+    if (isNaN(d.getTime())) return dateStr;
     return d.toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
@@ -1370,92 +451,180 @@ export default function FindOpportunitiesPane({ onReturn }: FindOpportunitiesPan
     });
   };
 
-  const handleRowClick = (item: OpportunityItem) => {
-    setSelectedOpportunity(item);
-    setCompanyHistory([]);
+  const openItemById = useCallback(async (id: string, rowItem?: OpportunityItem) => {
+    const seq = ++detailReqSeqRef.current;
+    const matchedInList = rowItem || opportunities.find((o) => o.id === id);
+    setSelectedOpportunity(
+      matchedInList || {
+        id,
+        date: "",
+        company: "",
+        industry: null,
+        country: null,
+        category: "",
+        headline: "",
+        status: "opened",
+      }
+    );
+    setDetailItem(null);
+    setDetailError(null);
+    setDetailLoading(true);
     setShowAllSignals(false);
-    setShowAllSimilar(false);
-    setViewedIds((prev) => {
-      if (prev.has(item.id)) return prev;
-      const next = new Set(prev);
-      next.add(item.id);
-      return next;
-    });
+
+    try {
+      await oppFetch(`/find-opportunities/item/${encodeURIComponent(id)}/opened`, {
+        method: "POST",
+      });
+
+      setOpportunities((prev) =>
+        prev.map((row) => (row.id === id ? { ...row, status: "opened" } : row))
+      );
+      setSelectedOpportunity((prev) =>
+        prev && prev.id === id ? { ...prev, status: "opened" } : prev
+      );
+    } catch (err: any) {
+      setErrorMessage(err?.message || "Failed to mark opportunity as opened.");
+    }
+
+    try {
+      const data = await oppFetch(`/find-opportunities/item/${encodeURIComponent(id)}`);
+      if (detailReqSeqRef.current !== seq) return;
+      const loadedItem: OpportunityDetail | null = data.item || null;
+      setDetailItem(loadedItem);
+      if (loadedItem) {
+        setSelectedOpportunity((prev) =>
+          prev && prev.id === id
+            ? {
+                ...prev,
+                company: prev.company || loadedItem.company?.name || "",
+                headline: prev.headline || loadedItem.opportunity?.headline || "",
+                status: "opened",
+              }
+            : prev
+        );
+      }
+    } catch (err: any) {
+      if (detailReqSeqRef.current !== seq) return;
+      setDetailError(err?.message || "Failed to load opportunity details.");
+    } finally {
+      if (detailReqSeqRef.current === seq) {
+        setDetailLoading(false);
+      }
+    }
+  }, [oppFetch, opportunities]);
+
+  const handleRowClick = (item: OpportunityItem) => {
+    openItemById(item.id, item);
   };
+
+  useEffect(() => {
+    if (!navigatedItemId) return;
+    const targetId = navigatedItemId;
+    onClearNavigatedItem?.();
+    openItemById(targetId);
+  }, [navigatedItemId, onClearNavigatedItem, openItemById]);
 
   const handleClosePane = () => {
+    detailReqSeqRef.current += 1;
     setSelectedOpportunity(null);
-    setCompanyHistory([]);
+    setDetailItem(null);
+    setDetailError(null);
+    setDetailLoading(false);
   };
 
-  const handleViewSimilarCompany = (companyName: string) => {
-    setCompanyHistory((prev) => [...prev, companyName]);
-    setShowAllSignals(false);
-    setShowAllSimilar(false);
-    detailsViewportRef.current?.scrollTo({ top: 0 });
-  };
-
-  const handleBackCompany = () => {
-    setCompanyHistory((prev) => prev.slice(0, -1));
-    setShowAllSignals(false);
-    setShowAllSimilar(false);
-    detailsViewportRef.current?.scrollTo({ top: 0 });
-  };
-
-  const handleConfirmRestore = () => {
-    if (!restorePromptItem) return;
+  const handleConfirmRestore = async () => {
+    if (!restorePromptItem || restoring) return;
     const idToRestore = restorePromptItem.id;
-    setViewedIds((prev) => {
-      const next = new Set(prev);
-      next.delete(idToRestore);
-      return next;
-    });
-    if (selectedOpportunity?.id === idToRestore) {
-      handleClosePane();
+    setRestoring(true);
+    setErrorMessage(null);
+    try {
+      const data = await oppFetch(
+        `/find-opportunities/item/${encodeURIComponent(idToRestore)}/opened`,
+        { method: "DELETE" }
+      );
+      const nextStatus = data.status || data.item?.status || "unread";
+      setOpportunities((prev) =>
+        prev.map((row) => (row.id === idToRestore ? { ...row, status: nextStatus } : row))
+      );
+      if (selectedOpportunity?.id === idToRestore) {
+        handleClosePane();
+      }
+      setRestorePromptItem(null);
+    } catch (err: any) {
+      setErrorMessage(err?.message || "Failed to restore opportunity status.");
+    } finally {
+      setRestoring(false);
     }
-    setRestorePromptItem(null);
   };
 
-  const toggleBookmark = (id: string) => {
+  const toggleBookmark = async (rowId: string) => {
+    if (!rowId || bookmarkUpdatingId === rowId) return;
+    const currentlyBookmarked = bookmarkedIds.has(rowId);
+    setBookmarkUpdatingId(rowId);
+    setErrorMessage(null);
+
     setBookmarkedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (currentlyBookmarked) next.delete(rowId);
+      else next.add(rowId);
       return next;
     });
+
+    try {
+      if (currentlyBookmarked) {
+        await oppFetch(`/bookmarks/item`, {
+          method: "DELETE",
+          body: JSON.stringify({
+            module: "opportunities",
+            itemType: "opportunity",
+            itemId: rowId,
+          }),
+        });
+      } else {
+        await oppFetch(`/bookmarks`, {
+          method: "POST",
+          body: JSON.stringify({
+            module: "opportunities",
+            itemType: "opportunity",
+            itemId: rowId,
+          }),
+        });
+      }
+      window.dispatchEvent(new CustomEvent("bookmarks-updated"));
+    } catch (err: any) {
+      setBookmarkedIds((prev) => {
+        const next = new Set(prev);
+        if (currentlyBookmarked) next.add(rowId);
+        else next.delete(rowId);
+        return next;
+      });
+      setErrorMessage(err?.message || "Failed to update bookmark.");
+    } finally {
+      setBookmarkUpdatingId(null);
+    }
   };
 
-  const activeSimilarCompanyName =
-    companyHistory.length > 0 ? companyHistory[companyHistory.length - 1] : null;
-
-  const currentProfile: CompanyProfile = activeSimilarCompanyName
-    ? COMPANY_PROFILES[activeSimilarCompanyName] || NIMBUS_PAY_PROFILE
-    : NIMBUS_PAY_PROFILE;
-
-  const activeBookmarkKey = activeSimilarCompanyName
-    ? `company:${activeSimilarCompanyName}`
-    : selectedOpportunity?.id || "nimbus";
-
-  const currentSimilarCompanies = useMemo(() => {
-    if (!activeSimilarCompanyName) return SIMILAR_COMPANIES;
-    const pool: SimilarCompany[] = [
-      {
-        name: "Nimbus Pay",
-        industry: "Fintech",
-        reason: "Same sector, region and lending focus",
-      },
-      ...SIMILAR_COMPANIES,
+  const aboutFacts = useMemo(() => {
+    if (!detailItem?.about) return [];
+    const candidates: Array<{ label: string; value: unknown }> = [
+      { label: "HQ", value: detailItem.about.hq },
+      { label: "Revenue (est.)", value: detailItem.about.revenue },
+      { label: "Employees", value: detailItem.about.employees },
+      { label: "CEO", value: detailItem.about.ceo },
+      { label: "Website", value: detailItem.about.website },
+      { label: "Founded", value: detailItem.about.founded },
+      { label: "Industry", value: detailItem.about.industry },
+      { label: "Company type", value: detailItem.about.companyType },
     ];
-    return pool.filter((c) => c.name !== currentProfile.name);
-  }, [activeSimilarCompanyName, currentProfile.name]);
+    return candidates.filter((f): f is { label: string; value: string } =>
+      isPresentFact(f.value)
+    );
+  }, [detailItem]);
 
-  const visibleSignals = showAllSignals
-    ? currentProfile.signals
-    : currentProfile.signals.slice(0, 10);
-
-  const visibleSimilarCompanies = showAllSimilar
-    ? currentSimilarCompanies
-    : currentSimilarCompanies.slice(0, 4);
+  const signalsList = detailItem?.signals || [];
+  const visibleSignals = showAllSignals ? signalsList : signalsList.slice(0, 10);
+  const similarCompaniesList = detailItem?.similarCompanies || [];
+  const activeBookmarkId = detailItem?.id || selectedOpportunity?.id || "";
 
   return (
     <div id="find-opportunities-dashboard" className="flex-1 h-full flex bg-white overflow-hidden relative justify-center font-sans">
@@ -1546,18 +715,18 @@ export default function FindOpportunitiesPane({ onReturn }: FindOpportunitiesPan
                   Timeframe
                 </span>
                 <div className="flex items-center gap-1">
-                  {["All time", "Last 14 days", "Last 30 days", "Last 60 days", "Last 90 days"].map((tf) => (
+                  {TIMEFRAME_OPTIONS.map((tf) => (
                     <button
-                      key={tf}
+                      key={tf.label}
                       type="button"
-                      onClick={() => setSelectedTimeframe(tf)}
+                      onClick={() => setSelectedTimeframe(tf.label)}
                       className={`px-2 py-0.5 text-[10px] font-medium rounded-[4px] border transition-all cursor-pointer ${
-                        selectedTimeframe === tf
+                        selectedTimeframe === tf.label
                           ? "bg-zinc-800 text-white border-zinc-800 shadow-xs font-semibold"
                           : "bg-white text-zinc-500 border-zinc-200 hover:text-zinc-800 hover:bg-zinc-100"
                       }`}
                     >
-                      {tf}
+                      {tf.label}
                     </button>
                   ))}
                 </div>
@@ -1585,6 +754,21 @@ export default function FindOpportunitiesPane({ onReturn }: FindOpportunitiesPan
           </div>
         )}
 
+        {/* Small error message */}
+        {errorMessage && (
+          <div className="px-4 py-2 bg-rose-50 border-b border-rose-200 flex items-center justify-between gap-2 text-[11.5px] text-rose-700 flex-shrink-0">
+            <span>{errorMessage}</span>
+            <button
+              type="button"
+              onClick={() => setErrorMessage(null)}
+              className="text-rose-500 hover:text-rose-800 cursor-pointer p-0.5"
+              title="Dismiss"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Opportunity Cards List */}
         <div
           className={`relative flex-1 overflow-y-auto py-3 flex flex-col gap-4 bg-white transition-all duration-300 ${
@@ -1598,9 +782,14 @@ export default function FindOpportunitiesPane({ onReturn }: FindOpportunitiesPan
             />
           )}
 
-          {filteredOpportunities.length === 0 ? (
+          {listLoading ? (
+            <div className="p-12 flex flex-col items-center justify-center gap-2 text-zinc-400 text-xs">
+              <Loader2 className="w-5 h-5 animate-spin text-zinc-400" />
+              <span>Loading opportunities…</span>
+            </div>
+          ) : filteredOpportunities.length === 0 ? (
             <div className="p-8 text-center text-zinc-400 text-xs">
-              No matching opportunities for your filter parameters.
+              No opportunities found for this period.
             </div>
           ) : (
             <div className="flex flex-col gap-4 w-full animate-in fade-in duration-200">
@@ -1645,8 +834,12 @@ export default function FindOpportunitiesPane({ onReturn }: FindOpportunitiesPan
                     {isExpanded && (
                       <div className="w-full flex flex-col border-y border-zinc-200/80 divide-y divide-zinc-200/80">
                         {itemsInGroup.map((item) => {
-                          const isViewed = viewedIds.has(item.id);
+                          const isOpened = item.status === "opened";
+                          const isNew = item.status === "new";
                           const isSelected = selectedOpportunity?.id === item.id;
+                          const industryAndCountry = [item.industry, item.country]
+                            .filter((v): v is string => Boolean(v && v.trim()))
+                            .join(" · ");
 
                           return (
                             <div
@@ -1659,18 +852,21 @@ export default function FindOpportunitiesPane({ onReturn }: FindOpportunitiesPan
                               }`}
                             >
                               {/* Column 0: Industry Icon */}
-                              <div className="flex items-center justify-center select-none" title={item.industry}>
+                              <div
+                                className="flex items-center justify-center select-none"
+                                title={item.industry || undefined}
+                              >
                                 {getIndustryIcon(item.industry)}
                               </div>
 
-                              {/* Column 1: Company (same font weight as Column 4) */}
+                              {/* Column 1: Company */}
                               <div className="text-[12.5px] font-medium text-zinc-900 truncate select-none">
                                 {item.company}
                               </div>
 
-                              {/* Column 2: Industry */}
+                              {/* Column 2: Industry / Country */}
                               <div className="text-[12px] text-zinc-600 truncate select-none">
-                                {item.industry}
+                                {industryAndCountry}
                               </div>
 
                               {/* Column 3: Category */}
@@ -1683,9 +879,9 @@ export default function FindOpportunitiesPane({ onReturn }: FindOpportunitiesPan
                                 {item.headline}
                               </div>
 
-                              {/* Column 5: Status ("New" for previous 2 days, "Unread" before that; tick box once opened) */}
+                              {/* Column 5: Status ("new" -> New label, "unread" -> Unread label, "opened" -> tick box) */}
                               <div className="flex items-center justify-end select-none">
-                                {isViewed ? (
+                                {isOpened ? (
                                   <button
                                     type="button"
                                     onClick={(e) => {
@@ -1699,20 +895,17 @@ export default function FindOpportunitiesPane({ onReturn }: FindOpportunitiesPan
                                       <Check className="w-3 h-3 stroke-[2.5]" />
                                     </span>
                                   </button>
-                                ) : (() => {
-                                  const statusTag = getDefaultStatusTag(item.date);
-                                  return (
-                                    <span
-                                      className={`inline-flex items-center px-1.5 py-0.5 rounded-[3px] text-[9.5px] font-semibold border ${
-                                        statusTag === "New"
-                                          ? "bg-[#eef1fe] text-[#2d39d2] border-[#c7d2fe]"
-                                          : "bg-zinc-100 text-zinc-600 border-zinc-200"
-                                      }`}
-                                    >
-                                      {statusTag}
-                                    </span>
-                                  );
-                                })()}
+                                ) : (
+                                  <span
+                                    className={`inline-flex items-center px-1.5 py-0.5 rounded-[3px] text-[9.5px] font-semibold border ${
+                                      isNew
+                                        ? "bg-[#eef1fe] text-[#2d39d2] border-[#c7d2fe]"
+                                        : "bg-zinc-100 text-zinc-600 border-zinc-200"
+                                    }`}
+                                  >
+                                    {isNew ? "New" : "Unread"}
+                                  </span>
+                                )}
                               </div>
                             </div>
                           );
@@ -1727,28 +920,15 @@ export default function FindOpportunitiesPane({ onReturn }: FindOpportunitiesPan
         </div>
       </div>
 
-      {/* RIGHT COLUMN: Expanded Pane (48% width = 20% wider than 40% pane on other pages) */}
+      {/* RIGHT COLUMN: Expanded Pane */}
       {selectedOpportunity && (
         <div
           id="opportunity-content-pane"
           className="absolute top-0 right-0 w-[48%] h-full flex flex-col bg-white overflow-hidden shadow-2xl z-[100] animate-in slide-in-from-right duration-300 font-sans border-l border-zinc-200"
         >
-          {/* Top header with optional top-left Back button and Close button */}
+          {/* Top header with Close button */}
           <div className="px-5 border-b border-zinc-100 flex items-center justify-between h-11 flex-shrink-0">
-            <div>
-              {companyHistory.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleBackCompany}
-                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded hover:bg-zinc-100 text-[12px] font-medium text-zinc-600 hover:text-zinc-900 transition-colors cursor-pointer font-sans"
-                  title="Back"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Back</span>
-                </button>
-              )}
-            </div>
-
+            <div />
             <button
               type="button"
               onClick={handleClosePane}
@@ -1762,7 +942,7 @@ export default function FindOpportunitiesPane({ onReturn }: FindOpportunitiesPan
           {/* Details Viewport */}
           <div
             ref={detailsViewportRef}
-            key={`${selectedOpportunity.id}-${currentProfile.name}`}
+            key={selectedOpportunity.id}
             id="opportunity-details-viewport"
             className="flex-1 overflow-y-auto overflow-x-hidden py-4 md:py-5 flex flex-col gap-4 animate-fade-in bg-[#fafafa]/30 select-text relative font-sans"
           >
@@ -1774,254 +954,293 @@ export default function FindOpportunitiesPane({ onReturn }: FindOpportunitiesPan
                     <Landmark className="w-3.5 h-3.5 text-zinc-700" />
                   </div>
                   <h1 className="text-xl sm:text-[22px] font-semibold leading-tight tracking-tight text-[#111827] font-sans truncate">
-                    {currentProfile.name}
+                    {detailItem?.company?.name || selectedOpportunity.company}
                   </h1>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => toggleBookmark(activeBookmarkKey)}
-                  className={`w-[24px] h-[24px] border rounded-[4px] flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
-                    bookmarkedIds.has(activeBookmarkKey)
-                      ? "bg-amber-50/60 border-amber-200/80 text-amber-500 hover:bg-amber-100/35"
-                      : "bg-[#fafafa] border-zinc-200 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100/50"
-                  }`}
-                  title="Bookmark"
-                >
-                  <Bookmark
-                    className={`w-3.5 h-3.5 ${
-                      bookmarkedIds.has(activeBookmarkKey) ? "text-amber-500 fill-amber-500" : ""
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <p
-                className="text-[13px] leading-[1.45] text-zinc-800 font-[350] font-sans text-left"
-                style={{ fontWeight: 350 }}
-              >
-                {currentProfile.overview}
-              </p>
-            </div>
-
-            <div className="border-t border-zinc-200/80 w-full" />
-
-            {/* About the opportunity */}
-            <div className="px-6 md:px-8 flex flex-col gap-1.5">
-              <div className="flex items-center">
-                <h2 className="text-[13px] font-semibold tracking-tight text-zinc-900 font-sans">
-                  About the opportunity
-                </h2>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className={`rounded-[3px] py-0.5 px-2 text-[9px] font-semibold tracking-tight inline-block font-sans ${getSignalTagClass(currentProfile.opportunity.tag)}`}>
-                  {currentProfile.opportunity.tag}
-                </span>
-                <span className="text-[11.5px] text-zinc-500 font-sans">
-                  {currentProfile.opportunity.detectedDate}
-                </span>
-              </div>
-
-              <h3 className="text-[16px] font-semibold leading-tight tracking-tight text-[#111827] font-sans">
-                {currentProfile.opportunity.headline}
-              </h3>
-
-              <p
-                className="text-[13px] leading-[1.45] text-zinc-800 font-[350] font-sans"
-                style={{ fontWeight: 350 }}
-              >
-                {currentProfile.opportunity.summary}
-              </p>
-            </div>
-
-            <div className="border-t border-zinc-200/80 w-full" />
-
-            {/* About the company */}
-            <div className="px-6 md:px-8 flex flex-col gap-2">
-              <div className="flex items-center">
-                <h2 className="text-[13px] font-semibold tracking-tight text-zinc-900 font-sans">
-                  About the company
-                </h2>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-2.5 gap-x-4 border border-zinc-200 rounded-[4px] p-3 bg-zinc-50/30">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[11px] leading-tight text-zinc-500 font-normal font-sans">HQ</span>
-                  <span className="text-[12.5px] leading-tight font-semibold text-zinc-900 font-sans">{currentProfile.about.hq}</span>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[11px] leading-tight text-zinc-500 font-normal font-sans">Revenue (est.)</span>
-                  <span className="text-[12.5px] leading-tight font-semibold text-zinc-900 font-sans">{currentProfile.about.revenue}</span>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[11px] leading-tight text-zinc-500 font-normal font-sans">Employees</span>
-                  <span className="text-[12.5px] leading-tight font-semibold text-zinc-900 font-sans">{currentProfile.about.employees}</span>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[11px] leading-tight text-zinc-500 font-normal font-sans">CEO</span>
-                  <span className="text-[12.5px] leading-tight font-semibold text-zinc-900 font-sans">{currentProfile.about.ceo}</span>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[11px] leading-tight text-zinc-500 font-normal font-sans">Website</span>
-                  <span className="text-[12.5px] leading-tight font-semibold text-zinc-900 font-sans">{currentProfile.about.website}</span>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[11px] leading-tight text-zinc-500 font-normal font-sans">Founded</span>
-                  <span className="text-[12.5px] leading-tight font-semibold text-zinc-900 font-sans">{currentProfile.about.founded}</span>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[11px] leading-tight text-zinc-500 font-normal font-sans">Industry</span>
-                  <span className="text-[12.5px] leading-tight font-semibold text-zinc-900 font-sans">{currentProfile.about.industry}</span>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[11px] leading-tight text-zinc-500 font-normal font-sans">Company type</span>
-                  <span className="text-[12.5px] leading-tight font-semibold text-zinc-900 font-sans">{currentProfile.about.companyType}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="border-t border-zinc-200/80 w-full" />
-
-            {/* Latest signals */}
-            <div className="px-6 md:px-8 flex flex-col gap-2">
-              <div className="flex flex-wrap items-baseline gap-2">
-                <h2 className="text-[13px] font-semibold tracking-tight text-zinc-900 font-sans">
-                  Latest signals
-                </h2>
-                <span className="text-[11.5px] text-zinc-500 font-sans">
-                  {currentProfile.signals.length} signals in the last 6 months. Context for your outreach.
-                </span>
-              </div>
-
-              <div className="flex flex-col border-y border-zinc-200/80 divide-y divide-zinc-200/80 bg-white">
-                {visibleSignals.map((sig, idx) => (
-                  <div
-                    key={idx}
-                    className="py-2 px-2 flex flex-col gap-1 hover:bg-zinc-50/60 transition-colors"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11.5px] leading-none text-zinc-500 font-sans">
-                          {sig.date}
-                        </span>
-                        <span
-                          className={`rounded-[3px] py-0.5 px-2 text-[9px] font-semibold tracking-tight inline-block font-sans ${getSignalTagClass(
-                            sig.tag
-                          )}`}
-                        >
-                          {sig.tag}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        className="w-5 h-5 rounded-[4px] border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-500 hover:text-zinc-900 flex items-center justify-center shrink-0 cursor-pointer"
-                        title="Open signal source"
-                      >
-                        <ArrowUpRight className="w-3 h-3" />
-                      </button>
-                    </div>
-                    <div className="w-full flex flex-col gap-0.5">
-                      <h4 className="text-[13px] font-semibold text-zinc-900 leading-tight font-sans">
-                        {sig.title}
-                      </h4>
-                      <p
-                        className="text-[11.5px] leading-[1.4] text-zinc-700 font-[350] font-sans"
-                        style={{ fontWeight: 350 }}
-                      >
-                        {sig.description}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex items-center justify-between pt-0.5">
-                <span className="text-[11.5px] text-zinc-500 font-sans">
-                  Showing {visibleSignals.length} of {currentProfile.signals.length} signals
-                </span>
-                {currentProfile.signals.length > 10 && (
+                {activeBookmarkId && (
                   <button
                     type="button"
-                    onClick={() => setShowAllSignals((prev) => !prev)}
-                    className="px-3 py-1 text-[11.5px] font-medium text-zinc-700 bg-white border border-zinc-200 rounded-[4px] hover:bg-zinc-50 transition-colors cursor-pointer font-sans"
+                    onClick={() => toggleBookmark(activeBookmarkId)}
+                    disabled={bookmarkUpdatingId === activeBookmarkId}
+                    className={`w-[24px] h-[24px] border rounded-[4px] flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                      bookmarkedIds.has(activeBookmarkId)
+                        ? "bg-amber-50/60 border-amber-200/80 text-amber-500 hover:bg-amber-100/35"
+                        : "bg-[#fafafa] border-zinc-200 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100/50"
+                    }`}
+                    title="Bookmark"
                   >
-                    {showAllSignals ? "Show fewer" : `Show all ${currentProfile.signals.length}`}
+                    <Bookmark
+                      className={`w-3.5 h-3.5 ${
+                        bookmarkedIds.has(activeBookmarkId) ? "text-amber-500 fill-amber-500" : ""
+                      }`}
+                    />
                   </button>
                 )}
               </div>
-            </div>
 
-            <div className="border-t border-zinc-200/80 w-full" />
-
-            {/* Similar companies */}
-            <div className="px-6 md:px-8 flex flex-col gap-2 pb-1">
-              <div className="flex flex-wrap items-baseline gap-2">
-                <h2 className="text-[13px] font-semibold tracking-tight text-zinc-900 font-sans">
-                  Similar companies
-                </h2>
-                <span className="text-[11.5px] text-zinc-500 font-sans">
-                  Same space, but no clear signal right now. Worth watching.
-                </span>
-              </div>
-
-              <div className="flex flex-col bg-white border-b border-zinc-200/80">
-                <div className="py-2 px-1 grid grid-cols-[1.15fr_0.9fr_1.6fr_auto] items-center gap-3 border-b border-zinc-200/80">
-                  <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-sans">
-                    Company
-                  </span>
-                  <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-sans">
-                    Industry
-                  </span>
-                  <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-sans">
-                    Reason
-                  </span>
-                  <span className="sr-only">Action</span>
-                </div>
-
-                <div className="divide-y divide-zinc-200/80">
-                  {visibleSimilarCompanies.map((comp) => (
-                    <div
-                      key={comp.name}
-                      className="py-2.5 px-1 grid grid-cols-[1.15fr_0.9fr_1.6fr_auto] items-center gap-3 hover:bg-zinc-50/60 transition-colors"
-                    >
-                      <div className="text-[12.5px] font-semibold text-zinc-900 truncate font-sans">
-                        {comp.name}
-                      </div>
-
-                      <div className="text-[12px] text-zinc-700 truncate font-sans">
-                        {comp.industry}
-                      </div>
-
-                      <div className="text-[12px] text-zinc-600 truncate font-sans">
-                        {comp.reason}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleViewSimilarCompany(comp.name)}
-                        className="text-[11.5px] font-medium text-zinc-700 hover:text-zinc-900 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer font-sans"
-                      >
-                        View company →
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-[11.5px] text-zinc-500 font-sans">
-                  Showing {visibleSimilarCompanies.length} of {currentSimilarCompanies.length} similar companies
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowAllSimilar((prev) => !prev)}
-                  className="px-3 py-1 text-[11.5px] font-medium text-zinc-700 bg-white border border-zinc-200 rounded-[4px] hover:bg-zinc-50 transition-colors cursor-pointer font-sans"
+              {detailItem?.company?.overview && (
+                <p
+                  className="text-[13px] leading-[1.45] text-zinc-800 font-[350] font-sans text-left"
+                  style={{ fontWeight: 350 }}
                 >
-                  {showAllSimilar ? "Show less" : "Show more"}
-                </button>
-              </div>
+                  {detailItem.company.overview}
+                </p>
+              )}
             </div>
+
+            {detailLoading ? (
+              <div className="px-6 md:px-8 py-10 flex items-center justify-center gap-2 text-xs text-zinc-400">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Loading opportunity details…</span>
+              </div>
+            ) : detailError ? (
+              <div className="px-6 md:px-8 py-4">
+                <div className="px-3 py-2 rounded-[4px] bg-rose-50 border border-rose-200 text-[12px] text-rose-700">
+                  {detailError}
+                </div>
+              </div>
+            ) : detailItem ? (
+              <>
+                <div className="border-t border-zinc-200/80 w-full" />
+
+                {/* About the opportunity */}
+                <div className="px-6 md:px-8 flex flex-col gap-1.5">
+                  <div className="flex items-center">
+                    <h2 className="text-[13px] font-semibold tracking-tight text-zinc-900 font-sans">
+                      About the opportunity
+                    </h2>
+                  </div>
+
+                  {(detailItem.opportunity.tag || detailItem.opportunity.detectedDate) && (
+                    <div className="flex items-center gap-2">
+                      {detailItem.opportunity.tag && (
+                        <span
+                          className={`rounded-[3px] py-0.5 px-2 text-[9px] font-semibold tracking-tight inline-block font-sans ${getSignalTagClass(
+                            detailItem.opportunity.tag
+                          )}`}
+                        >
+                          {detailItem.opportunity.tag}
+                        </span>
+                      )}
+                      {detailItem.opportunity.detectedDate && (
+                        <span className="text-[11.5px] text-zinc-500 font-sans">
+                          {formatDetectedDate(detailItem.opportunity.detectedDate)}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {detailItem.opportunity.headline && (
+                    <h3 className="text-[16px] font-semibold leading-tight tracking-tight text-[#111827] font-sans">
+                      {detailItem.opportunity.headline}
+                    </h3>
+                  )}
+
+                  {detailItem.opportunity.summary && (
+                    <p
+                      className="text-[13px] leading-[1.45] text-zinc-800 font-[350] font-sans"
+                      style={{ fontWeight: 350 }}
+                    >
+                      {detailItem.opportunity.summary}
+                    </p>
+                  )}
+
+                  {detailItem.opportunity.fitReason && (
+                    <p
+                      className="text-[12.5px] leading-[1.45] text-zinc-800 font-[350] font-sans pt-0.5"
+                      style={{ fontWeight: 350 }}
+                    >
+                      <span className="font-semibold text-zinc-900">Why it fits you: </span>
+                      {detailItem.opportunity.fitReason}
+                    </p>
+                  )}
+
+                  {detailItem.opportunity.advice && (
+                    <p
+                      className="text-[12.5px] leading-[1.45] text-zinc-800 font-[350] font-sans"
+                      style={{ fontWeight: 350 }}
+                    >
+                      <span className="font-semibold text-zinc-900">Next step: </span>
+                      {detailItem.opportunity.advice}
+                    </p>
+                  )}
+                </div>
+
+                {/* About the company (hidden if all facts are null) */}
+                {aboutFacts.length > 0 && (
+                  <>
+                    <div className="border-t border-zinc-200/80 w-full" />
+
+                    <div className="px-6 md:px-8 flex flex-col gap-2">
+                      <div className="flex items-center">
+                        <h2 className="text-[13px] font-semibold tracking-tight text-zinc-900 font-sans">
+                          About the company
+                        </h2>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-2.5 gap-x-4 border border-zinc-200 rounded-[4px] p-3 bg-zinc-50/30">
+                        {aboutFacts.map((fact) => (
+                          <div key={fact.label} className="flex flex-col gap-0.5">
+                            <span className="text-[11px] leading-tight text-zinc-500 font-normal font-sans">
+                              {fact.label}
+                            </span>
+                            <span className="text-[12.5px] leading-tight font-semibold text-zinc-900 font-sans break-words">
+                              {fact.value}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                <div className="border-t border-zinc-200/80 w-full" />
+
+                {/* Latest signals */}
+                <div className="px-6 md:px-8 flex flex-col gap-2">
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <h2 className="text-[13px] font-semibold tracking-tight text-zinc-900 font-sans">
+                      Latest signals
+                    </h2>
+                    <span className="text-[11.5px] text-zinc-500 font-sans">
+                      {signalsList.length} {signalsList.length === 1 ? "signal" : "signals"}. Context for your outreach.
+                    </span>
+                  </div>
+
+                  {signalsList.length > 0 ? (
+                    <>
+                      <div className="flex flex-col border-y border-zinc-200/80 divide-y divide-zinc-200/80 bg-white">
+                        {visibleSignals.map((sig, idx) => (
+                          <div
+                            key={sig.id || idx}
+                            className="py-2 px-2 flex flex-col gap-1 hover:bg-zinc-50/60 transition-colors"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-[11.5px] leading-none text-zinc-500 font-sans">
+                                  {formatShortDate(sig.date)}
+                                </span>
+                                {sig.tag && (
+                                  <span
+                                    className={`rounded-[3px] py-0.5 px-2 text-[9px] font-semibold tracking-tight inline-block font-sans ${getSignalTagClass(
+                                      sig.tag
+                                    )}`}
+                                  >
+                                    {sig.tag}
+                                  </span>
+                                )}
+                                {sig.source && (
+                                  <span className="text-[10.5px] leading-none text-zinc-400 font-sans">
+                                    {sig.source}
+                                  </span>
+                                )}
+                              </div>
+                              {sig.url && (
+                                <a
+                                  href={sig.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="w-5 h-5 rounded-[4px] border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-500 hover:text-zinc-900 flex items-center justify-center shrink-0 cursor-pointer"
+                                  title="Open signal source"
+                                >
+                                  <ArrowUpRight className="w-3 h-3" />
+                                </a>
+                              )}
+                            </div>
+                            <div className="w-full flex flex-col gap-0.5">
+                              <h4 className="text-[13px] font-semibold text-zinc-900 leading-tight font-sans">
+                                {sig.title}
+                              </h4>
+                              {sig.description && (
+                                <p
+                                  className="text-[11.5px] leading-[1.4] text-zinc-700 font-[350] font-sans"
+                                  style={{ fontWeight: 350 }}
+                                >
+                                  {sig.description}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center justify-between pt-0.5">
+                        <span className="text-[11.5px] text-zinc-500 font-sans">
+                          Showing {visibleSignals.length} of {signalsList.length} signals
+                        </span>
+                        {signalsList.length > 10 && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAllSignals((prev) => !prev)}
+                            className="px-3 py-1 text-[11.5px] font-medium text-zinc-700 bg-white border border-zinc-200 rounded-[4px] hover:bg-zinc-50 transition-colors cursor-pointer font-sans"
+                          >
+                            {showAllSignals ? "Show fewer" : `Show all ${signalsList.length}`}
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-[12px] text-zinc-400 py-2">
+                      No signals available.
+                    </div>
+                  )}
+                </div>
+
+                {/* Similar companies (hidden when empty) */}
+                {similarCompaniesList.length > 0 && (
+                  <>
+                    <div className="border-t border-zinc-200/80 w-full" />
+
+                    <div className="px-6 md:px-8 flex flex-col gap-2 pb-1">
+                      <div className="flex flex-wrap items-baseline gap-2">
+                        <h2 className="text-[13px] font-semibold tracking-tight text-zinc-900 font-sans">
+                          Similar companies
+                        </h2>
+                        <span className="text-[11.5px] text-zinc-500 font-sans">
+                          Same space, but no clear signal right now. Worth watching.
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col bg-white border-b border-zinc-200/80">
+                        <div className="py-2 px-1 grid grid-cols-[1.15fr_0.9fr_1.6fr] items-center gap-3 border-b border-zinc-200/80">
+                          <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-sans">
+                            Company
+                          </span>
+                          <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-sans">
+                            Industry
+                          </span>
+                          <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-sans">
+                            Reason
+                          </span>
+                        </div>
+
+                        <div className="divide-y divide-zinc-200/80">
+                          {similarCompaniesList.map((comp) => (
+                            <div
+                              key={comp.name}
+                              className="py-2.5 px-1 grid grid-cols-[1.15fr_0.9fr_1.6fr] items-center gap-3 hover:bg-zinc-50/60 transition-colors"
+                            >
+                              <div className="text-[12.5px] font-semibold text-zinc-900 truncate font-sans">
+                                {comp.name}
+                              </div>
+
+                              <div className="text-[12px] text-zinc-700 truncate font-sans">
+                                {comp.industry || ""}
+                              </div>
+
+                              <div className="text-[12px] text-zinc-600 truncate font-sans">
+                                {comp.reason || ""}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </>
+            ) : null}
           </div>
         </div>
       )}
@@ -2030,7 +1249,7 @@ export default function FindOpportunitiesPane({ onReturn }: FindOpportunitiesPan
       {restorePromptItem && (
         <div
           className="fixed inset-0 bg-black/30 backdrop-blur-2xs z-50 flex items-center justify-center p-4"
-          onClick={() => setRestorePromptItem(null)}
+          onClick={() => !restoring && setRestorePromptItem(null)}
         >
           <div
             className="w-full max-w-sm bg-white rounded-[8px] border border-zinc-200 shadow-xl p-5 animate-in fade-in duration-150"
@@ -2040,6 +1259,7 @@ export default function FindOpportunitiesPane({ onReturn }: FindOpportunitiesPan
               <h3 className="text-[14.5px] font-semibold text-zinc-900">Restore Status</h3>
               <button
                 type="button"
+                disabled={restoring}
                 onClick={() => setRestorePromptItem(null)}
                 className="p-1 text-zinc-400 hover:text-zinc-700 rounded cursor-pointer"
               >
@@ -2048,26 +1268,25 @@ export default function FindOpportunitiesPane({ onReturn }: FindOpportunitiesPan
             </div>
             <p className="text-[12.5px] text-zinc-600 leading-relaxed mb-5">
               Do you want to restore the status of{" "}
-              <span className="font-medium text-zinc-900">{restorePromptItem.headline}</span> to{" "}
-              <span className="font-semibold text-zinc-900">
-                "{getDefaultStatusTag(restorePromptItem.date)}"
-              </span>
-              ?
+              <span className="font-medium text-zinc-900">{restorePromptItem.headline}</span>?
             </p>
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
+                disabled={restoring}
                 onClick={() => setRestorePromptItem(null)}
-                className="px-3 py-1.5 text-[12px] font-medium text-zinc-600 bg-white border border-zinc-200 rounded-[4px] hover:bg-zinc-50 transition-colors cursor-pointer"
+                className="px-3 py-1.5 text-[12px] font-medium text-zinc-600 bg-white border border-zinc-200 rounded-[4px] hover:bg-zinc-50 transition-colors cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={restoring}
                 onClick={handleConfirmRestore}
-                className="px-3 py-1.5 text-[12px] font-medium bg-zinc-900 text-white rounded-[4px] hover:bg-black transition-colors cursor-pointer"
+                className="px-3 py-1.5 text-[12px] font-medium bg-zinc-900 text-white rounded-[4px] hover:bg-black transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
               >
-                Restore to {getDefaultStatusTag(restorePromptItem.date)}
+                {restoring && <Loader2 className="w-3 h-3 animate-spin" />}
+                <span>Restore status</span>
               </button>
             </div>
           </div>
