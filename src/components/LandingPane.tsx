@@ -60,6 +60,7 @@ import {
   PlusCircle,
   MinusCircle,
   Leaf,
+  Lightbulb,
 } from "lucide-react";
 import { jsPDF } from "jspdf";
 import { ChatMessage } from "../types";
@@ -70,6 +71,7 @@ import { supabase } from "../lib/supabase";
 
 const COMPETITIVE_INTELLIGENCE_MODULE_ID = "5e953748-931d-4212-99e9-08c9a050cfef";
 const VOICE_OF_MARKET_MODULE_ID = "aadd18e1-7401-4e84-ac3c-9e9cfcc538f4";
+const FIND_OPPORTUNITIES_MODULE_ID = "f8f9e654-c08e-406c-8dbd-01f161072f75";
 
 interface ChatSession {
   id: string;
@@ -190,6 +192,13 @@ const getSourceBadge = (moduleName: string) => {
       icon: Target,
     };
   }
+  if (moduleName.includes("Opportunit")) {
+    return {
+      bg: "bg-sky-50/80 border-sky-200 text-sky-700",
+      dot: "bg-sky-500",
+      icon: Lightbulb,
+    };
+  }
   return {
     bg: "bg-blue-50/80 border-blue-200 text-blue-700",
     dot: "bg-blue-500",
@@ -288,6 +297,10 @@ const BRIEFING_MODULES = [
   {
     id: VOICE_OF_MARKET_MODULE_ID,
     name: "Voice of Market",
+  },
+  {
+    id: FIND_OPPORTUNITIES_MODULE_ID,
+    name: "Find Opportunities",
   },
 ];
 
@@ -755,6 +768,8 @@ export default function LandingPane({
       onTabChange("competitive_radar", signal.id);
     } else if (moduleId === VOICE_OF_MARKET_MODULE_ID) {
       onTabChange("voice_of_customer", signal.id);
+    } else if (moduleId === FIND_OPPORTUNITIES_MODULE_ID) {
+      onTabChange("find_opportunities", signal.id);
     }
   };
 
