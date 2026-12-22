@@ -1239,7 +1239,7 @@ export default function FindOpportunitiesPane({
                           Similar companies
                         </h2>
                         <span className="text-[11.5px] text-zinc-500 font-sans">
-                          Your other leads in the same industry.
+                          Same space, but no clear signal right now. Worth watching.
                         </span>
                       </div>
 
