@@ -76,13 +76,17 @@ interface SignalEntry {
 }
 
 interface SimilarCompany {
+  id?: string;
   name: string;
   industry?: string | null;
+  country?: string | null;
   reason?: string | null;
+  opportunityId?: string | null;
 }
 
 interface OpportunityDetail {
   id: string;
+  kind?: "opportunity" | "company";
   status: "new" | "unread" | "opened" | string;
   company: {
     name: string;
@@ -513,6 +517,28 @@ export default function FindOpportunitiesPane({
     }
   }, [oppFetch, opportunities]);
 
+  const openSimilarCompany = useCallback(async (comp: SimilarCompany) => {
+    if (comp.opportunityId) { openItemById(comp.opportunityId); detailsViewportRef.current?.scrollTo({ top: 0 }); return; }
+    if (!comp.id) return;
+    const seq = ++detailReqSeqRef.current;
+    setSelectedOpportunity({ id: comp.id, date: "", company: comp.name, industry: comp.industry || null, country: comp.country || null, category: "", headline: "", status: "opened" });
+    setDetailItem(null);
+    setDetailError(null);
+    setDetailLoading(true);
+    setShowAllSignals(false);
+    try {
+      const data = await oppFetch(`/find-opportunities/company/${encodeURIComponent(comp.id)}`);
+      if (detailReqSeqRef.current !== seq) return;
+      setDetailItem(data.item || null);
+    } catch (err: any) {
+      if (detailReqSeqRef.current !== seq) return;
+      setDetailError(err?.message || "Failed to load company details.");
+    } finally {
+      if (detailReqSeqRef.current === seq) setDetailLoading(false);
+    }
+    detailsViewportRef.current?.scrollTo({ top: 0 });
+  }, [oppFetch, openItemById]);
+
   const handleRowClick = (item: OpportunityItem) => {
     openItemById(item.id, item);
   };
@@ -624,7 +650,8 @@ export default function FindOpportunitiesPane({
   const signalsList = detailItem?.signals || [];
   const visibleSignals = showAllSignals ? signalsList : signalsList.slice(0, 10);
   const similarCompaniesList = detailItem?.similarCompanies || [];
-  const activeBookmarkId = detailItem?.id || selectedOpportunity?.id || "";
+  const isCompanyOnly = detailItem?.kind === "company";
+  const activeBookmarkId = isCompanyOnly ? "" : (detailItem?.id || selectedOpportunity?.id || "");
 
   return (
     <div id="find-opportunities-dashboard" className="flex-1 h-full flex bg-white overflow-hidden relative justify-center font-sans">
@@ -979,6 +1006,12 @@ export default function FindOpportunitiesPane({
                 )}
               </div>
 
+              {isCompanyOnly && (
+                <p className="text-[12px] text-zinc-500">
+                  No signal right now. This company is in the same space as your leads. Worth watching.
+                </p>
+              )}
+
               {detailItem?.company?.overview && (
                 <p
                   className="text-[13px] leading-[1.45] text-zinc-800 font-[350] font-sans text-left"
@@ -1002,70 +1035,74 @@ export default function FindOpportunitiesPane({
               </div>
             ) : detailItem ? (
               <>
-                <div className="border-t border-zinc-200/80 w-full" />
+                {!isCompanyOnly && (
+                  <>
+                    <div className="border-t border-zinc-200/80 w-full" />
 
-                {/* About the opportunity */}
-                <div className="px-6 md:px-8 flex flex-col gap-1.5">
-                  <div className="flex items-center">
-                    <h2 className="text-[13px] font-semibold tracking-tight text-zinc-900 font-sans">
-                      About the opportunity
-                    </h2>
-                  </div>
+                    {/* About the opportunity */}
+                    <div className="px-6 md:px-8 flex flex-col gap-1.5">
+                      <div className="flex items-center">
+                        <h2 className="text-[13px] font-semibold tracking-tight text-zinc-900 font-sans">
+                          About the opportunity
+                        </h2>
+                      </div>
 
-                  {(detailItem.opportunity.tag || detailItem.opportunity.detectedDate) && (
-                    <div className="flex items-center gap-2">
-                      {detailItem.opportunity.tag && (
-                        <span
-                          className={`rounded-[3px] py-0.5 px-2 text-[9px] font-semibold tracking-tight inline-block font-sans ${getSignalTagClass(
-                            detailItem.opportunity.tag
-                          )}`}
-                        >
-                          {detailItem.opportunity.tag}
-                        </span>
+                      {(detailItem.opportunity.tag || detailItem.opportunity.detectedDate) && (
+                        <div className="flex items-center gap-2">
+                          {detailItem.opportunity.tag && (
+                            <span
+                              className={`rounded-[3px] py-0.5 px-2 text-[9px] font-semibold tracking-tight inline-block font-sans ${getSignalTagClass(
+                                detailItem.opportunity.tag
+                              )}`}
+                            >
+                              {detailItem.opportunity.tag}
+                            </span>
+                          )}
+                          {detailItem.opportunity.detectedDate && (
+                            <span className="text-[11.5px] text-zinc-500 font-sans">
+                              {formatDetectedDate(detailItem.opportunity.detectedDate)}
+                            </span>
+                          )}
+                        </div>
                       )}
-                      {detailItem.opportunity.detectedDate && (
-                        <span className="text-[11.5px] text-zinc-500 font-sans">
-                          {formatDetectedDate(detailItem.opportunity.detectedDate)}
-                        </span>
+
+                      {detailItem.opportunity.headline && (
+                        <h3 className="text-[16px] font-semibold leading-tight tracking-tight text-[#111827] font-sans">
+                          {detailItem.opportunity.headline}
+                        </h3>
+                      )}
+
+                      {detailItem.opportunity.summary && (
+                        <p
+                          className="text-[13px] leading-[1.45] text-zinc-800 font-[350] font-sans"
+                          style={{ fontWeight: 350 }}
+                        >
+                          {detailItem.opportunity.summary}
+                        </p>
+                      )}
+
+                      {detailItem.opportunity.fitReason && (
+                        <p
+                          className="text-[12.5px] leading-[1.45] text-zinc-800 font-[350] font-sans pt-0.5"
+                          style={{ fontWeight: 350 }}
+                        >
+                          <span className="font-semibold text-zinc-900">Why it fits you: </span>
+                          {detailItem.opportunity.fitReason}
+                        </p>
+                      )}
+
+                      {detailItem.opportunity.advice && (
+                        <p
+                          className="text-[12.5px] leading-[1.45] text-zinc-800 font-[350] font-sans"
+                          style={{ fontWeight: 350 }}
+                        >
+                          <span className="font-semibold text-zinc-900">Next step: </span>
+                          {detailItem.opportunity.advice}
+                        </p>
                       )}
                     </div>
-                  )}
-
-                  {detailItem.opportunity.headline && (
-                    <h3 className="text-[16px] font-semibold leading-tight tracking-tight text-[#111827] font-sans">
-                      {detailItem.opportunity.headline}
-                    </h3>
-                  )}
-
-                  {detailItem.opportunity.summary && (
-                    <p
-                      className="text-[13px] leading-[1.45] text-zinc-800 font-[350] font-sans"
-                      style={{ fontWeight: 350 }}
-                    >
-                      {detailItem.opportunity.summary}
-                    </p>
-                  )}
-
-                  {detailItem.opportunity.fitReason && (
-                    <p
-                      className="text-[12.5px] leading-[1.45] text-zinc-800 font-[350] font-sans pt-0.5"
-                      style={{ fontWeight: 350 }}
-                    >
-                      <span className="font-semibold text-zinc-900">Why it fits you: </span>
-                      {detailItem.opportunity.fitReason}
-                    </p>
-                  )}
-
-                  {detailItem.opportunity.advice && (
-                    <p
-                      className="text-[12.5px] leading-[1.45] text-zinc-800 font-[350] font-sans"
-                      style={{ fontWeight: 350 }}
-                    >
-                      <span className="font-semibold text-zinc-900">Next step: </span>
-                      {detailItem.opportunity.advice}
-                    </p>
-                  )}
-                </div>
+                  </>
+                )}
 
                 {/* About the company (hidden if all facts are null) */}
                 {aboutFacts.length > 0 && (
@@ -1095,97 +1132,101 @@ export default function FindOpportunitiesPane({
                   </>
                 )}
 
-                <div className="border-t border-zinc-200/80 w-full" />
+                {!isCompanyOnly && (
+                  <>
+                    <div className="border-t border-zinc-200/80 w-full" />
 
-                {/* Latest signals */}
-                <div className="px-6 md:px-8 flex flex-col gap-2">
-                  <div className="flex flex-wrap items-baseline gap-2">
-                    <h2 className="text-[13px] font-semibold tracking-tight text-zinc-900 font-sans">
-                      Latest signals
-                    </h2>
-                    <span className="text-[11.5px] text-zinc-500 font-sans">
-                      {signalsList.length} {signalsList.length === 1 ? "signal" : "signals"}. Context for your outreach.
-                    </span>
-                  </div>
-
-                  {signalsList.length > 0 ? (
-                    <>
-                      <div className="flex flex-col border-y border-zinc-200/80 divide-y divide-zinc-200/80 bg-white">
-                        {visibleSignals.map((sig, idx) => (
-                          <div
-                            key={sig.id || idx}
-                            className="py-2 px-2 flex flex-col gap-1 hover:bg-zinc-50/60 transition-colors"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-[11.5px] leading-none text-zinc-500 font-sans">
-                                  {formatShortDate(sig.date)}
-                                </span>
-                                {sig.tag && (
-                                  <span
-                                    className={`rounded-[3px] py-0.5 px-2 text-[9px] font-semibold tracking-tight inline-block font-sans ${getSignalTagClass(
-                                      sig.tag
-                                    )}`}
-                                  >
-                                    {sig.tag}
-                                  </span>
-                                )}
-                                {sig.source && (
-                                  <span className="text-[10.5px] leading-none text-zinc-400 font-sans">
-                                    {sig.source}
-                                  </span>
-                                )}
-                              </div>
-                              {sig.url && (
-                                <a
-                                  href={sig.url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="w-5 h-5 rounded-[4px] border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-500 hover:text-zinc-900 flex items-center justify-center shrink-0 cursor-pointer"
-                                  title="Open signal source"
-                                >
-                                  <ArrowUpRight className="w-3 h-3" />
-                                </a>
-                              )}
-                            </div>
-                            <div className="w-full flex flex-col gap-0.5">
-                              <h4 className="text-[13px] font-semibold text-zinc-900 leading-tight font-sans">
-                                {sig.title}
-                              </h4>
-                              {sig.description && (
-                                <p
-                                  className="text-[11.5px] leading-[1.4] text-zinc-700 font-[350] font-sans"
-                                  style={{ fontWeight: 350 }}
-                                >
-                                  {sig.description}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="flex items-center justify-between pt-0.5">
+                    {/* Latest signals */}
+                    <div className="px-6 md:px-8 flex flex-col gap-2">
+                      <div className="flex flex-wrap items-baseline gap-2">
+                        <h2 className="text-[13px] font-semibold tracking-tight text-zinc-900 font-sans">
+                          Latest signals
+                        </h2>
                         <span className="text-[11.5px] text-zinc-500 font-sans">
-                          Showing {visibleSignals.length} of {signalsList.length} signals
+                          {signalsList.length} {signalsList.length === 1 ? "signal" : "signals"}. Context for your outreach.
                         </span>
-                        {signalsList.length > 10 && (
-                          <button
-                            type="button"
-                            onClick={() => setShowAllSignals((prev) => !prev)}
-                            className="px-3 py-1 text-[11.5px] font-medium text-zinc-700 bg-white border border-zinc-200 rounded-[4px] hover:bg-zinc-50 transition-colors cursor-pointer font-sans"
-                          >
-                            {showAllSignals ? "Show fewer" : `Show all ${signalsList.length}`}
-                          </button>
-                        )}
                       </div>
-                    </>
-                  ) : (
-                    <div className="text-[12px] text-zinc-400 py-2">
-                      No signals available.
+
+                      {signalsList.length > 0 ? (
+                        <>
+                          <div className="flex flex-col border-y border-zinc-200/80 divide-y divide-zinc-200/80 bg-white">
+                            {visibleSignals.map((sig, idx) => (
+                              <div
+                                key={sig.id || idx}
+                                className="py-2 px-2 flex flex-col gap-1 hover:bg-zinc-50/60 transition-colors"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-[11.5px] leading-none text-zinc-500 font-sans">
+                                      {formatShortDate(sig.date)}
+                                    </span>
+                                    {sig.tag && (
+                                      <span
+                                        className={`rounded-[3px] py-0.5 px-2 text-[9px] font-semibold tracking-tight inline-block font-sans ${getSignalTagClass(
+                                          sig.tag
+                                        )}`}
+                                      >
+                                        {sig.tag}
+                                      </span>
+                                    )}
+                                    {sig.source && (
+                                      <span className="text-[10.5px] leading-none text-zinc-400 font-sans">
+                                        {sig.source}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {sig.url && (
+                                    <a
+                                      href={sig.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="w-5 h-5 rounded-[4px] border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-500 hover:text-zinc-900 flex items-center justify-center shrink-0 cursor-pointer"
+                                      title="Open signal source"
+                                    >
+                                      <ArrowUpRight className="w-3 h-3" />
+                                    </a>
+                                  )}
+                                </div>
+                                <div className="w-full flex flex-col gap-0.5">
+                                  <h4 className="text-[13px] font-semibold text-zinc-900 leading-tight font-sans">
+                                    {sig.title}
+                                  </h4>
+                                  {sig.description && (
+                                    <p
+                                      className="text-[11.5px] leading-[1.4] text-zinc-700 font-[350] font-sans"
+                                      style={{ fontWeight: 350 }}
+                                    >
+                                      {sig.description}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="flex items-center justify-between pt-0.5">
+                            <span className="text-[11.5px] text-zinc-500 font-sans">
+                              Showing {visibleSignals.length} of {signalsList.length} signals
+                            </span>
+                            {signalsList.length > 10 && (
+                              <button
+                                type="button"
+                                onClick={() => setShowAllSignals((prev) => !prev)}
+                                className="px-3 py-1 text-[11.5px] font-medium text-zinc-700 bg-white border border-zinc-200 rounded-[4px] hover:bg-zinc-50 transition-colors cursor-pointer font-sans"
+                              >
+                                {showAllSignals ? "Show fewer" : `Show all ${signalsList.length}`}
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-[12px] text-zinc-400 py-2">
+                          No signals available.
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
+                  </>
+                )}
 
                 {/* Similar companies (hidden when empty) */}
                 {similarCompaniesList.length > 0 && (
@@ -1198,7 +1239,7 @@ export default function FindOpportunitiesPane({
                           Similar companies
                         </h2>
                         <span className="text-[11.5px] text-zinc-500 font-sans">
-                          Same space, but no clear signal right now. Worth watching.
+                          Your other leads in the same industry.
                         </span>
                       </div>
 
@@ -1218,18 +1259,19 @@ export default function FindOpportunitiesPane({
                         <div className="divide-y divide-zinc-200/80">
                           {similarCompaniesList.map((comp) => (
                             <div
-                              key={comp.name}
-                              className="py-2.5 px-1 grid grid-cols-[1.15fr_0.9fr_1.6fr] items-center gap-3 hover:bg-zinc-50/60 transition-colors"
+                              key={comp.id || comp.name}
+                              onClick={() => openSimilarCompany(comp)}
+                              className="py-2.5 px-1 grid grid-cols-[1.15fr_0.9fr_1.6fr] items-start gap-3 hover:bg-zinc-50/60 transition-colors cursor-pointer"
                             >
-                              <div className="text-[12.5px] font-semibold text-zinc-900 truncate font-sans">
+                              <div className="text-[12.5px] font-semibold text-zinc-900 break-words font-sans">
                                 {comp.name}
                               </div>
 
-                              <div className="text-[12px] text-zinc-700 truncate font-sans">
+                              <div className="text-[12px] text-zinc-700 break-words font-sans">
                                 {comp.industry || ""}
                               </div>
 
-                              <div className="text-[12px] text-zinc-600 truncate font-sans">
+                              <div className="text-[12px] text-zinc-600 break-words font-sans">
                                 {comp.reason || ""}
                               </div>
                             </div>
