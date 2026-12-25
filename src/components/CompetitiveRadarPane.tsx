@@ -3,6 +3,7 @@ import { Filter, Search, ChevronDown, ChevronUp, ArrowUp, ArrowDown, ArrowRight,
 import { supabase } from "../lib/supabase";
 import { API_URL } from "../constants";
 import { listBookmarks, saveBookmark, savedItemIds } from "../lib/bookmarksApi";
+import { handleCustomSourceLinkClick, getCustomSourceId } from "../lib/customSource";
 import NoteModal from "./NoteModal";
 
 interface CompetitiveRadarPaneProps {
@@ -1755,6 +1756,7 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
                           rel="noopener noreferrer"
                           onClick={(e) => {
                             if (!sig.url) e.preventDefault();
+                            else handleCustomSourceLinkClick(e, sig.url);
                           }}
                           className="group inline-flex items-center justify-center px-1.5 h-[17px] bg-zinc-100 border border-zinc-200 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-600 rounded-[3px] text-[10px] font-semibold text-zinc-700 transition-colors cursor-pointer select-none"
                           title={"Open reference " + (idx + 1)}
@@ -1904,11 +1906,12 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
                                   rel="noopener noreferrer"
                                   onClick={(e) => {
                                     if (!sig.url) e.preventDefault();
+                                    else handleCustomSourceLinkClick(e, sig.url);
                                     e.stopPropagation();
                                   }}
                                   className="text-[#3b82f6] font-medium hover:underline inline-flex items-center gap-1"
                                 >
-                                  <span>{getSourceKindLabel(sig.source_kind)} · {sig.source_domain || "source"}</span>
+                                  <span>{getSourceKindLabel(sig.source_kind)} · {getCustomSourceId(sig.url) ? "Uploaded document" : (sig.source_domain || "source")}</span>
                                   <Share2 className="w-2.5 h-2.5" />
                                 </a>
                               </div>
@@ -2308,12 +2311,13 @@ export default function CompetitiveRadarPane({ onReturn, onSwitchToDecisionIntel
                                     rel="noopener noreferrer"
                                     onClick={(e) => {
                                       if (!sig.url) e.preventDefault();
+                                      else handleCustomSourceLinkClick(e, sig.url);
                                       e.stopPropagation();
                                     }}
                                     className="text-[#3b82f6] font-medium hover:underline inline-flex items-center gap-1"
                                   >
                                     <span>
-                                      {getSourceKindLabel(sig.source_kind)} · {sig.source_domain || "source"}
+                                      {getSourceKindLabel(sig.source_kind)} · {getCustomSourceId(sig.url) ? "Uploaded document" : (sig.source_domain || "source")}
                                     </span>
                                     <Share2 className="w-2.5 h-2.5" />
                                   </a>

@@ -6,6 +6,7 @@ import { ChatSources } from "./ChatSources";
 import { MarketGenieMarkdown } from "./ReportView";
 import { MARKET_DYNAMICS_MODULE_ID, API_URL } from "../constants";
 import { listBookmarks, saveBookmark } from "../lib/bookmarksApi";
+import { handleCustomSourceLinkClick } from "../lib/customSource";
 import NoteModal from "./NoteModal";
 
 interface MarketDynamicsPaneProps {
@@ -2354,6 +2355,7 @@ export default function MarketDynamicsPane({
                                   href={src.source_url || "#"} 
                                   target={src.source_url ? "_blank" : undefined}
                                   rel={src.source_url ? "noopener noreferrer" : undefined}
+                                  onClick={(e) => handleCustomSourceLinkClick(e, src.source_url)}
                                   className="text-[#3b82f6] font-medium hover:underline flex items-center gap-1"
                                 >
                                   {src.source_url ? "Original article" : "Market Report"}

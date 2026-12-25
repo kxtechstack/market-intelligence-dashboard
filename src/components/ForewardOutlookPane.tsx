@@ -6,6 +6,7 @@ import { MarketGenieMarkdown } from "./ReportView";
 import { FORWARD_OUTLOOK_MODULE_ID, API_URL } from "../constants";
 import { BubbleMapSection } from "./BubbleMapSection";
 import { listBookmarks, saveBookmark, savedItemIds } from "../lib/bookmarksApi";
+import { handleCustomSourceLinkClick } from "../lib/customSource";
 import NoteModal from "./NoteModal";
 
 interface ForewardOutlookPaneProps {
@@ -1695,6 +1696,7 @@ const [sectorRanges, setSectorRanges] = useState<Record<string, { start: number,
                                       href={src.source_url} 
                                       target="_blank"
                                       rel="noopener noreferrer"
+                                      onClick={(e) => handleCustomSourceLinkClick(e, src.source_url)}
                                       className="text-[#3b82f6] text-[10.5px] font-medium hover:underline flex items-center gap-1"
                                     >
                                       Original article

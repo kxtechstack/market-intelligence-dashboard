@@ -12,6 +12,7 @@ import { MarketGenieMarkdown } from "./ReportView";
 import { POLICY_RISK_MODULE_ID, API_URL } from "../constants";
 import { supabase } from "../lib/supabase";
 import { listBookmarks, saveBookmark } from "../lib/bookmarksApi";
+import { handleCustomSourceLinkClick } from "../lib/customSource";
 import NoteModal from "./NoteModal";
 
 const getSnapshotChipClass = (color: string) => {
@@ -1667,6 +1668,7 @@ export default function IntelligencePane({
                     href={selectedAlert.source_article_url}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(e) => handleCustomSourceLinkClick(e, selectedAlert.source_article_url)}
                     className="group inline-flex items-center justify-center px-1.5 h-[17px] bg-zinc-100 border border-zinc-200 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-600 rounded-[3px] text-[10px] font-semibold text-zinc-700 transition-colors cursor-pointer select-none"
                     title={selectedAlert.source || "Primary Source"}
                   >

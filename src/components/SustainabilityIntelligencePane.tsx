@@ -13,6 +13,7 @@ import {
 import { API_URL, SUSTAINABILITY_MODULE_ID } from "../constants";
 import { supabase } from "../lib/supabase";
 import { listBookmarks, saveBookmark, savedItemIds } from "../lib/bookmarksApi";
+import { handleCustomSourceLinkClick } from "../lib/customSource";
 import NoteModal from "./NoteModal";
 
 interface SustainabilityIntelligencePaneProps {
@@ -1051,6 +1052,7 @@ export default function SustainabilityIntelligencePane({
                     href={selectedSignal.source_article_url}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(e) => handleCustomSourceLinkClick(e, selectedSignal.source_article_url)}
                     className="group inline-flex items-center justify-center px-1.5 h-[17px] bg-zinc-100 border border-zinc-200 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-600 rounded-[3px] text-[10px] font-semibold text-zinc-700 transition-colors cursor-pointer select-none"
                     title="Primary Source"
                   >
